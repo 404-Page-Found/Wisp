@@ -8,7 +8,12 @@ import { createWisp } from './wisp';
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-void boot();
+void boot().catch((error: unknown) => {
+  // Never leave an invisible always-on-top window behind: show the wisp in the
+  // default colour even if something went wrong while starting up.
+  console.error('Wisp could not start', error);
+  document.body.classList.add('is-ready');
+});
 
 async function boot(): Promise<void> {
   const wisp = createWisp(document.documentElement, { reducedMotion });
