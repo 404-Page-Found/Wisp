@@ -8,13 +8,16 @@
  */
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { DEFAULT_COLOUR, isColourId, type ColourId } from './colours';
+import { DEFAULT_PERSONALITY, isPersonality, type Personality } from './personality';
 
 export interface Settings {
   readonly colour: ColourId;
+  readonly personality: Personality;
 }
 
 interface StoredSettings {
   readonly colour?: unknown;
+  readonly personality?: unknown;
 }
 
 const STORAGE_KEY = 'wisp.settings';
@@ -25,7 +28,9 @@ export async function loadSettings(): Promise<Settings> {
   const fallback = readFallback();
   const stored = await readSettingsFile();
   const colour = [fallback?.colour, stored?.colour].find(isColourId) ?? DEFAULT_COLOUR;
-  return { colour };
+  const personality =
+    [fallback?.personality, stored?.personality].find(isPersonality) ?? DEFAULT_PERSONALITY;
+  return { colour, personality };
 }
 
 export async function saveSettings(settings: Settings): Promise<void> {

@@ -8,6 +8,7 @@ use tauri::Manager;
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Settings {
     colour: Option<String>,
+    personality: Option<String>,
 }
 
 fn settings_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
