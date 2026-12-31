@@ -34,6 +34,20 @@ body { display: grid; }
   place-items: center;
 }
 
+/*
+ * Hops and strolls move this layer, so the states on .wisp-holder below keep
+ * their own transforms. Strolls are the only thing that sets it inline, and the
+ * transition is what makes the walk read as a walk.
+ */
+.wisp-motion {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  transition: transform 1150ms cubic-bezier(0.4, 0, 0.2, 1);
+  will-change: transform;
+}
+
 /* Fades in once settings are read, so the first frame is never a wrong colour. */
 .wisp-holder {
   display: grid;
@@ -41,14 +55,35 @@ body { display: grid; }
   height: 100%;
   place-items: center;
   opacity: 0;
-  transition: opacity 260ms ease;
+  transition: opacity 260ms ease, transform 700ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 body.is-ready .wisp-holder { opacity: 1; }
 
 .wisp-holder.is-cheering { animation: cheer 520ms cubic-bezier(0.34, 1.56, 0.64, 1); }
 
+/* Sags a little when he has been left alone, and comes back up when you return. */
+.wisp-holder.is-drowsy { transform: translateY(6px) scale(0.975, 0.955); }
+
+.wisp-holder.is-waking { animation: wake 520ms cubic-bezier(0.34, 1.4, 0.64, 1); }
+
+/* The halo behind him, which only shows while he is excited. */
+.wisp-glow {
+  grid-area: 1 / 1;
+  width: 86%;
+  height: 86%;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--wisp) 30%, transparent 68%);
+  filter: blur(5px);
+  opacity: 0;
+  transition: opacity 420ms ease;
+  pointer-events: none;
+}
+
+.wisp-holder.is-excited .wisp-glow { opacity: 0.55; }
+
 .wisp {
+  grid-area: 1 / 1;
   width: 100%;
   height: 100%;
   overflow: visible;
@@ -101,10 +136,25 @@ body.is-ready .wisp-holder { opacity: 1; }
 
 .wisp__eye.is-blinking .wisp__lid { opacity: 1; }
 
+/* Half-shut eyes for the sleepy droop: the whole eye sinks towards its lid. */
+.wisp__eye {
+  transform-box: fill-box;
+  transform-origin: center top;
+  transition: transform 700ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.wisp-holder.is-drowsy .wisp__eye { transform: scaleY(0.5); }
+
+.wisp-holder.is-drowsy .wisp__lid { opacity: 0.38; }
+
+.wisp-holder.is-drowsy .wisp__embers { opacity: 0.4; }
+
 .wisp__pupil {
   transform: translate(var(--look-x, 0px), var(--look-y, 0px));
   transition: transform 460ms cubic-bezier(0.4, 0, 0.2, 1);
 }
+
+.wisp__embers { transition: opacity 700ms ease; }
 
 .ember {
   fill: var(--wisp-ember);
@@ -115,6 +165,24 @@ body.is-ready .wisp-holder { opacity: 1; }
   transition: fill 280ms ease;
   will-change: transform, opacity;
 }
+
+/* Embers flare when he is excited: brighter, with a few sparks thrown off. */
+.wisp-holder.is-excited .ember {
+  filter: brightness(1.45) drop-shadow(0 0 3px var(--wisp-ember));
+  transition: fill 280ms ease, filter 320ms ease;
+}
+
+.spark {
+  fill: var(--wisp-ember);
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.wisp-holder.is-excited .spark { animation: spark-flare 900ms ease-out; }
+.wisp__sparks .spark:nth-child(2) { animation-delay: 60ms; }
+.wisp__sparks .spark:nth-child(3) { animation-delay: 130ms; }
+.wisp__sparks .spark:nth-child(4) { animation-delay: 200ms; }
 
 @keyframes bob {
   0%, 100% { transform: translateY(0); }
@@ -139,6 +207,21 @@ body.is-ready .wisp-holder { opacity: 1; }
   }
 }
 
+@keyframes spark-flare {
+  0% {
+    transform: translateY(3px) scale(0.4);
+    opacity: 0;
+  }
+  25% {
+    transform: translateY(-4px) scale(1.35);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-19px) scale(0.5);
+    opacity: 0;
+  }
+}
+
 @keyframes cheer {
   0% { transform: scale(1); }
   30% { transform: scale(1.08); }
@@ -146,17 +229,29 @@ body.is-ready .wisp-holder { opacity: 1; }
   100% { transform: scale(1); }
 }
 
+@keyframes wake {
+  0% { transform: translateY(6px) scale(0.975, 0.955); }
+  45% { transform: translateY(-2px) scale(0.985, 1.03); }
+  100% { transform: translateY(0) scale(1); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .wisp,
   .wisp__character,
   .wisp-holder,
-  .ember {
+  .ember,
+  .spark {
     animation: none !important;
   }
 
+  .wisp-motion { transition: none !important; }
+
   .wisp__pupil,
   .wisp__sclera,
-  .wisp__lid {
+  .wisp__lid,
+  .wisp__eye,
+  .wisp-glow,
+  .wisp__embers {
     transition: none !important;
   }
 
