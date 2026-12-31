@@ -1,86 +1,168 @@
 :root {
+  /* Colourway tokens, overwritten at runtime by src/wisp.ts. */
+  --wisp: #e8443c;
+  --wisp-ember: #ffb3a6;
+  --wisp-sclera: #fff6f2;
+  --wisp-ink: #2a0e0a;
+
   font-family: 'Avenir Next', Avenir, 'Segoe UI', sans-serif;
-  color: #302f2b;
-  background: #f7f5ef;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
+  color-scheme: light dark;
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  font-optical-sizing: auto;
-  font-weight: 400;
-  font-size: 16px;
-  --muted: #89877f;
-  --paper: #fffefa;
-  --line: #e9e6dd;
 }
 
 * { box-sizing: border-box; }
 
+html,
 body {
-  min-width: 320px;
-  min-height: 100vh;
+  width: 100%;
+  height: 100%;
   margin: 0;
-  background: radial-gradient(ellipse at 50% 43%, #fffdf7 0%, #f7f5ef 66%);
+  overflow: hidden;
+  background: transparent;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
-button, a { font: inherit; }
+body { display: grid; }
 
-.app-shell {
-  display: flex;
-  flex-direction: column;
-  width: min(100% - 64px, 1120px);
-  min-height: 100vh;
-  margin: 0 auto;
+.stage {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  padding: 4px;
+  place-items: center;
 }
 
-.topbar, .footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+/* Fades in once settings are read, so the first frame is never a wrong colour. */
+.wisp-holder {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  opacity: 0;
+  transition: opacity 260ms ease;
 }
 
-.topbar { height: 86px; border-bottom: 1px solid var(--line); }
-.wordmark { display: inline-flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; font: 800 21px/1 'Avenir Next', Avenir, 'Segoe UI', sans-serif; letter-spacing: -.8px; }
-.wordmark-dot { width: 12px; height: 12px; border-radius: 50%; background: #ef665b; box-shadow: 0 0 0 4px #ef665b1c; }
-.build-label { color: #8d8980; font-size: 10px; font-weight: 700; letter-spacing: 1.4px; }
+body.is-ready .wisp-holder { opacity: 1; }
 
-.welcome {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 30px 0 44px;
-  text-align: center;
+.wisp-holder.is-cheering { animation: cheer 520ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+
+.wisp {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  animation: bob 5.8s ease-in-out infinite;
+  will-change: transform;
 }
 
-.mascot-wrap { display: grid; width: 224px; height: 224px; place-items: center; margin-bottom: 13px; border-radius: 50%; background: #fffdf8; box-shadow: 0 24px 72px #51473112, inset 0 0 0 1px #eeeae1; }
-.mascot { display: block; width: 205px; height: 205px; object-fit: contain; animation: float 4s ease-in-out infinite; }
-.eyebrow { margin: 6px 0 10px; color: #9a796a; font-size: 11px; font-weight: 700; letter-spacing: 1.8px; text-transform: uppercase; }
-h1 { margin: 0; font: 800 clamp(38px, 5vw, 54px)/1.12 'Avenir Next', Avenir, 'Segoe UI', sans-serif; letter-spacing: -2.6px; }
-.intro { margin: 13px 0 21px; color: #77756e; font-size: 15px; line-height: 1.7; }
-.color-picker { display: flex; align-items: center; gap: 13px; padding: 11px 17px; border: 1px solid #eeebe3; border-radius: 999px; background: #fffefa; box-shadow: 0 7px 24px #403a2b0a; }
-.color-swatch { --swatch: #ef665b; position: relative; width: 19px; height: 19px; padding: 0; border: 0; border-radius: 50%; background: var(--swatch); cursor: pointer; transition: transform 160ms ease, box-shadow 160ms ease; }
-.color-swatch[data-color="orange"] { --swatch: #f39a48; }
-.color-swatch[data-color="yellow"] { --swatch: #f1cf4e; }
-.color-swatch[data-color="green"] { --swatch: #69b87b; }
-.color-swatch[data-color="blue"] { --swatch: #65a7df; }
-.color-swatch[data-color="purple"] { --swatch: #a77ad3; }
-.color-swatch[data-color="pink"] { --swatch: #e984b4; }
-.color-swatch:hover { transform: scale(1.16); }
-.color-swatch:focus-visible { outline: 2px solid #34312c; outline-offset: 4px; }
-.color-swatch.is-selected { box-shadow: 0 0 0 3px var(--paper), 0 0 0 5px var(--swatch); }
-.status { min-height: 20px; margin: 17px 0 0; color: var(--muted); font-size: 12px; }
-.footer { min-height: 59px; border-top: 1px solid var(--line); color: #a19e95; font-size: 11px; }
+.wisp__character {
+  transform-box: view-box;
+  transform-origin: 99.9px 162.8px;
+  animation: breathe 4.6s ease-in-out infinite;
+  will-change: transform;
+}
 
-@keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; } }
-@media (max-width: 560px) {
-  .app-shell { width: min(100% - 36px, 1120px); }
-  .topbar { height: 70px; }
-  .mascot-wrap { width: 190px; height: 190px; }
-  .mascot { width: 176px; height: 176px; }
-  .color-picker { gap: 10px; padding: 10px 14px; }
-  .color-swatch { width: 17px; height: 17px; }
-  .footer { gap: 10px; font-size: 9px; }
+.wisp__orb,
+.wisp__crest,
+.wisp__paw {
+  fill: var(--wisp);
+  transition: fill 280ms ease;
+}
+
+.wisp__sclera { fill: var(--wisp-sclera); transition: fill 280ms ease; }
+.wisp__iris { fill: var(--wisp-ink); transition: fill 280ms ease; }
+.wisp__glint { fill: #ffffff; }
+
+.wisp__smile {
+  fill: none;
+  stroke: var(--wisp-ink);
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  transition: stroke 280ms ease;
+}
+
+.wisp__sclera,
+.wisp__pupil,
+.wisp__lid {
+  transition: opacity 70ms ease;
+}
+
+.wisp__lid {
+  fill: none;
+  stroke: var(--wisp-ink);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  opacity: 0;
+}
+
+.wisp__eye.is-blinking .wisp__sclera,
+.wisp__eye.is-blinking .wisp__pupil { opacity: 0; }
+
+.wisp__eye.is-blinking .wisp__lid { opacity: 1; }
+
+.wisp__pupil {
+  transform: translate(var(--look-x, 0px), var(--look-y, 0px));
+  transition: transform 460ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.ember {
+  fill: var(--wisp-ember);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ember-rise var(--ember-duration, 4.6s) linear infinite;
+  animation-delay: var(--ember-delay, 0s);
+  transition: fill 280ms ease;
+  will-change: transform, opacity;
+}
+
+@keyframes bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2.6px); }
+}
+
+@keyframes breathe {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(1.022, 1.012); }
+}
+
+@keyframes ember-rise {
+  0% {
+    transform: translate(0, 7px) scale(0.6);
+    opacity: 0;
+  }
+  25% { opacity: var(--ember-peak, 0.9); }
+  65% { opacity: calc(var(--ember-peak, 0.9) * 0.5); }
+  100% {
+    transform: translate(var(--ember-drift, 2px), calc(-1 * var(--ember-rise, 12px))) scale(1.05);
+    opacity: 0;
+  }
+}
+
+@keyframes cheer {
+  0% { transform: scale(1); }
+  30% { transform: scale(1.08); }
+  60% { transform: scale(0.985); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wisp,
+  .wisp__character,
+  .wisp-holder,
+  .ember {
+    animation: none !important;
+  }
+
+  .wisp__pupil,
+  .wisp__sclera,
+  .wisp__lid {
+    transition: none !important;
+  }
+
+  .wisp__eye.is-blinking .wisp__sclera,
+  .wisp__eye.is-blinking .wisp__pupil { opacity: 1; }
+
+  .wisp__eye.is-blinking .wisp__lid { opacity: 0; }
+  .ember { opacity: 0.75; }
 }
