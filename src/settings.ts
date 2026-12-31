@@ -20,20 +20,50 @@ interface StoredSettings {
 const STORAGE_KEY = 'wisp.settings';
 
 export async function loadSettings(): Promise<Settings> {
-  const stored = await readStoredSettings();
-  return { colour: isColourId(stored?.colour) ? stored.colour : DEFAULT_COLOUR };
+  // A save that never reached the settings file is parked in the fallback
+  // store, and it is newer than whatever that file still holds, so it wins.
+  const fallback = readFallback();
+  const stored = await readSettingsFile();
+  const colour = [fallback?.colour, stored?.colour].find(isColourId) ?? DEFAULT_COLOUR;
+  return { colour };
 }
 
 export async function saveSettings(settings: Settings): Promise<void> {
   if (isTauri()) {
     try {
       await invoke('save_settings', { settings });
+      clearFallback();
       return;
     } catch (error) {
       console.warn('Wisp could not write its settings file', error);
     }
   }
 
+  writeFallback(settings);
+}
+
+async function readSettingsFile(): Promise<StoredSettings | null> {
+  if (!isTauri()) return null;
+
+  try {
+    return await invoke<StoredSettings | null>('load_settings');
+  } catch (error) {
+    console.warn('Wisp could not read its settings file', error);
+    return null;
+  }
+}
+
+function readFallback(): StoredSettings | null {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as StoredSettings) : null;
+  } catch (error) {
+    console.warn('Wisp could not read its saved settings', error);
+    return null;
+  }
+}
+
+function writeFallback(settings: Settings): void {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
   } catch (error) {
@@ -41,20 +71,10 @@ export async function saveSettings(settings: Settings): Promise<void> {
   }
 }
 
-async function readStoredSettings(): Promise<StoredSettings | null> {
-  if (isTauri()) {
-    try {
-      return await invoke<StoredSettings | null>('load_settings');
-    } catch (error) {
-      console.warn('Wisp could not read its settings file', error);
-    }
-  }
-
+function clearFallback(): void {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as StoredSettings) : null;
+    window.localStorage.removeItem(STORAGE_KEY);
   } catch (error) {
-    console.warn('Wisp could not read its saved settings', error);
-    return null;
+    console.warn('Wisp could not clear its saved settings', error);
   }
 }
