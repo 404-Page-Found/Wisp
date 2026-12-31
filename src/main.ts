@@ -50,6 +50,11 @@ async function boot(): Promise<void> {
   wisp.setColour(settings.colour);
   document.body.classList.add('is-ready');
 
+  // Declared before any handler that reads it: the handlers below are
+  // registered first and the menu is built later, so a right-click in between
+  // finds null (nothing to show yet) rather than an uninitialised binding.
+  let menu: WispMenu | null = null;
+
   // Registered before the menu is built: building it is asynchronous, and a
   // drag or a right-click in that window would otherwise be ignored.
   document.addEventListener('contextmenu', (event) => {
@@ -100,7 +105,6 @@ async function boot(): Promise<void> {
     }
   }
 
-  let menu: WispMenu | null = null;
   try {
     menu = await createWispMenu({
       onColour: (next) => void applyColour(next),
@@ -161,7 +165,11 @@ async function boot(): Promise<void> {
   }
 
   async function toggleStartup(): Promise<void> {
-    await setStartsAtLogin(!(await startsAtLogin()));
+    const current = await startsAtLogin();
+    // Without a reading there is nothing to flip, and guessing would either
+    // switch on something already on or leave something on that Page wanted off.
+    if (current === null) return;
+    await setStartsAtLogin(!current);
   }
 
   async function quit(): Promise<void> {
