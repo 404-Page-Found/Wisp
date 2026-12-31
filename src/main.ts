@@ -3,9 +3,13 @@ import './styles.css';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { createWispMenu, type WispMenu } from './menu';
-import { loadSettings, saveSettings } from './settings';
+import { restorePlacement, resizeKeepingCentre, trackPlacement } from './placement';
+import { loadSettings, saveSettings, type Settings } from './settings';
+import { DEFAULT_SIZE, sizePx } from './size';
+import { setStartsAtLogin, startsAtLogin } from './startup';
 import type { ColourId } from './colours';
 import type { Personality } from './personality';
+import type { WispSize } from './size';
 import { createWisp } from './wisp';
 
 const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -21,15 +25,28 @@ void boot().catch((error: unknown) => {
 });
 
 async function boot(): Promise<void> {
-  const settings = await loadSettings();
-  let colour: ColourId = settings.colour;
-  let personality: Personality = settings.personality;
+  let settings: Settings = await loadSettings();
 
   const wisp = createWisp(document.documentElement, {
     reducedMotion: motionPreference.matches,
-    personality,
+    personality: settings.personality,
   });
-  wisp.setColour(colour);
+
+  // Everything about where he sits happens before the first frame shows, so he
+  // never appears in the middle of the screen and then jumps to his spot.
+  if (isTauri()) {
+    try {
+      if (settings.size !== DEFAULT_SIZE) {
+        const placed = await resizeKeepingCentre(sizePx(settings.size));
+        if (placed) settings = { ...settings, position: placed };
+      }
+      await restorePlacement(settings.position, sizePx(settings.size));
+    } catch (error) {
+      console.error('Wisp could not put himself back where he was left', error);
+    }
+  }
+
+  wisp.setColour(settings.colour);
   document.body.classList.add('is-ready');
 
   let menu: WispMenu | null = null;
@@ -37,6 +54,8 @@ async function boot(): Promise<void> {
     menu = await createWispMenu({
       onColour: (next) => void applyColour(next),
       onPersonality: (next) => void applyPersonality(next),
+      onSize: (next) => void applySize(next),
+      onToggleStartup: () => void toggleStartup(),
       onQuit: () => void quit(),
     });
   } catch (error) {
@@ -47,12 +66,9 @@ async function boot(): Promise<void> {
     // Outside Tauri there is no native menu to show, so leave the browser's.
     if (!menu) return;
     event.preventDefault();
-    void menu.open({ colour, personality }).catch((error: unknown) => {
-      console.error('Wisp could not open its menu', error);
-    });
+    void openMenu();
   });
 
-  // Nothing in the window is text or an image to drag around.
   motionPreference.addEventListener('change', (event) => wisp.setReducedMotion(event.matches));
 
   // Dragging is done here rather than with `data-tauri-drag-region`, because a
@@ -85,18 +101,63 @@ async function boot(): Promise<void> {
   document.addEventListener('dragstart', (event) => event.preventDefault());
   document.addEventListener('selectstart', (event) => event.preventDefault());
 
+  // Remember the spot after every drag, so the next launch starts there.
+  if (isTauri()) {
+    try {
+      await trackPlacement((position) => void save({ ...settings, position }));
+    } catch (error) {
+      console.error('Wisp could not watch where he is', error);
+    }
+  }
+
+  async function save(next: Settings): Promise<void> {
+    settings = next;
+    await saveSettings(next);
+  }
+
+  async function openMenu(): Promise<void> {
+    if (!menu) return;
+    try {
+      await menu.open({
+        colour: settings.colour,
+        personality: settings.personality,
+        size: settings.size,
+        startsAtLogin: await startsAtLogin(),
+      });
+    } catch (error) {
+      console.error('Wisp could not open his menu', error);
+    }
+  }
+
   async function applyColour(next: ColourId): Promise<void> {
-    if (next === colour) return;
-    colour = next;
+    if (next === settings.colour) return;
     wisp.setColour(next, true);
-    await saveSettings({ colour, personality });
+    await save({ ...settings, colour: next });
   }
 
   async function applyPersonality(next: Personality): Promise<void> {
-    if (next === personality) return;
-    personality = next;
+    if (next === settings.personality) return;
     wisp.setPersonality(next);
-    await saveSettings({ colour, personality });
+    await save({ ...settings, personality: next });
+  }
+
+  async function applySize(next: WispSize): Promise<void> {
+    if (next === settings.size) return;
+    let position = settings.position;
+    if (isTauri()) {
+      try {
+        position = (await resizeKeepingCentre(sizePx(next))) ?? position;
+      } catch (error) {
+        // The size did not take, so do not record it as if it had.
+        console.error('Wisp could not change size', error);
+        return;
+      }
+    }
+    await save({ ...settings, size: next, position });
+  }
+
+  async function toggleStartup(): Promise<void> {
+    await setStartsAtLogin(!(await startsAtLogin()));
   }
 
   async function quit(): Promise<void> {

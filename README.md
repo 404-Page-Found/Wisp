@@ -21,8 +21,8 @@ To build the frontend only, run `npm run build`. To create a desktop bundle, run
 
 - **Drag** the wisp anywhere on screen.
 - **Click** him, without dragging, for a poke.
-- **Right-click** in the desktop app for how lively he is (Calm or Lively), the colourways (red, orange, yellow, green, blue, purple, pink) and Quit. In a plain browser there is no native menu, so the browser's own menu is left alone.
-- The chosen colour and personality are remembered between launches.
+- **Right-click** in the desktop app for how lively he is (Calm or Lively), the colourways (red, orange, yellow, green, blue, purple, pink), his size (Small, Medium, Large), whether he starts with your computer, and Quit. In a plain browser there is no native menu, so the browser's own menu is left alone.
+- The chosen colour, personality and size are remembered between launches, and so is the spot you dragged him to.
 
 ## What he does
 
@@ -39,7 +39,13 @@ Lively is the default. On top of the breathing, the blinking and the four drifti
 
 With the system's reduce-motion setting on, none of it runs: no timers, no cursor polling and no animations, so he holds still. The fade-in and the colour cross-fade stay, because they are what makes the first frame and a colour change look right.
 
-Every hop and stroll happens inside his own 240×240 window, so the animations never carry him anywhere. The window itself stays where it was left (it starts centred) and never moves on its own; there is no size, position or startup behaviour here.
+Every hop and stroll happens inside his own window, so the animations never carry him anywhere. The window itself moves only when you drag him or change his size, and it opens where you left it.
+
+## Comforts
+
+- **He opens where you left him.** The window's spot is saved a moment after every drag and put back on the next launch. A spot that no longer exists, such as one on a monitor you have unplugged, is ignored and he starts centred instead.
+- **Three sizes.** Small (176 px), Medium (240 px, the original size) and Large (320 px), from the right-click menu. He grows and shrinks around his middle, so he stays where he was on screen, and the character is drawn at any size rather than being scaled up as a picture.
+- **Start at login.** A check item in the right-click menu adds or removes the operating system's own autostart entry: a Run key on Windows, a LaunchAgent on macOS, a desktop autostart entry on Linux. The OS entry is the only record, so the menu always shows what will actually happen.
 
 In `npm run dev` in a plain browser the cursor is only visible while the pointer is over the window, because a page cannot read the global cursor position; the desktop app reads it from the window API.
 
@@ -50,8 +56,11 @@ In `npm run dev` in a plain browser the cursor is only visible while the pointer
 - `src/gaze.ts` is where the cursor is, from the window API or from pointer events in a browser.
 - `src/colours.ts` holds the seven palettes, sampled from the mascot art.
 - `src/personality.ts` holds Calm and Lively.
+- `src/size.ts` holds the three window sizes.
+- `src/placement.ts` saves and restores where the window sits, and resizes it around its middle.
+- `src/startup.ts` reads and writes the operating system's start-at-login entry.
 - `src/settings.ts` is the only place settings are read or written.
-- `src-tauri/src/lib.rs` stores them as `settings.json` in the platform app-data directory (`%APPDATA%\com.pagefound.wisp` on Windows).
+- `src-tauri/src/lib.rs` stores colour, personality, size and window position as `settings.json` in the platform app-data directory (`%APPDATA%\com.pagefound.wisp` on Windows), and registers the autostart plugin.
 
 ## License
 

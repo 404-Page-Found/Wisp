@@ -3,12 +3,21 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
 
+/// Where the window was left, in physical pixels.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct Position {
+    x: i32,
+    y: i32,
+}
+
 /// Everything Wisp remembers between launches. Kept deliberately small; the
 /// frontend owns the meaning of each field (see `src/settings.ts`).
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Settings {
     colour: Option<String>,
     personality: Option<String>,
+    size: Option<String>,
+    position: Option<Position>,
 }
 
 fn settings_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -41,6 +50,10 @@ fn quit_app(app: tauri::AppHandle) {
 
 pub fn run() {
     tauri::Builder::default()
+        // Start-at-login is owned by the OS (a Run key on Windows, a LaunchAgent
+        // on macOS, an autostart entry on Linux), so the plugin writes and reads
+        // that entry rather than Wisp keeping a copy that could drift from it.
+        .plugin(tauri_plugin_autostart::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             load_settings,
             save_settings,
