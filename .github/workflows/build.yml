@@ -1,13 +1,15 @@
 name: Build
 
-# Every push to main and every manual run produces a Windows installer and a
-# portable download, with no Rust toolchain on Page's machine. Artifacts only:
-# no tags, no releases, no version bumps. Publishing lives in release.yml.
+# Every push to main, every pull request and every manual run produces a Windows
+# installer and a portable download, with no Rust toolchain on Page's machine.
+# Artifacts only: no tags, no releases, no version bumps. Publishing lives in
+# release.yml.
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
+  pull_request:
 
 permissions:
   contents: read

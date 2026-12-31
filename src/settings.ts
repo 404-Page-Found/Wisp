@@ -8,16 +8,23 @@
  */
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { DEFAULT_COLOUR, isColourId, type ColourId } from './colours';
+import { isWindowPosition, type WindowPosition } from './placement';
 import { DEFAULT_PERSONALITY, isPersonality, type Personality } from './personality';
+import { DEFAULT_SIZE, isSize, type WispSize } from './size';
 
 export interface Settings {
   readonly colour: ColourId;
   readonly personality: Personality;
+  readonly size: WispSize;
+  /** Top-left of the window in physical pixels, or null until he has been moved. */
+  readonly position: WindowPosition | null;
 }
 
 interface StoredSettings {
   readonly colour?: unknown;
   readonly personality?: unknown;
+  readonly size?: unknown;
+  readonly position?: unknown;
 }
 
 const STORAGE_KEY = 'wisp.settings';
@@ -30,7 +37,9 @@ export async function loadSettings(): Promise<Settings> {
   const colour = [fallback?.colour, stored?.colour].find(isColourId) ?? DEFAULT_COLOUR;
   const personality =
     [fallback?.personality, stored?.personality].find(isPersonality) ?? DEFAULT_PERSONALITY;
-  return { colour, personality };
+  const size = [fallback?.size, stored?.size].find(isSize) ?? DEFAULT_SIZE;
+  const position = [fallback?.position, stored?.position].find(isWindowPosition) ?? null;
+  return { colour, personality, size, position };
 }
 
 export async function saveSettings(settings: Settings): Promise<void> {
