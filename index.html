@@ -3,36 +3,56 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f7f5ef" />
-    <meta name="description" content="Wisp, an early desktop-app scaffold." />
     <title>Wisp</title>
     <script type="module" src="/src/main.ts" defer></script>
   </head>
-  <body>
-    <main class="app-shell">
-      <header class="topbar">
-        <a class="wordmark" href="#home" aria-label="Wisp home"><span class="wordmark-dot"></span> wisp</a>
-        <span class="build-label">EARLY BUILD</span>
-      </header>
-      <section class="welcome" id="home" aria-labelledby="welcome-title">
-        <div class="mascot-wrap">
-          <img id="mascot" class="mascot" src="/assets/mascot/red.png" alt="Red Wisp mascot" />
-        </div>
-        <p class="eyebrow">A little company for your desktop</p>
-        <h1 id="welcome-title">Meet Wisp.</h1>
-        <p class="intro">A tiny desktop companion is taking shape.<br />Pick a color to say hello.</p>
-        <div class="color-picker" role="group" aria-label="Choose Wisp's color">
-          <button class="color-swatch is-selected" type="button" data-color="red" aria-label="Red" aria-pressed="true"></button>
-          <button class="color-swatch" type="button" data-color="orange" aria-label="Orange" aria-pressed="false"></button>
-          <button class="color-swatch" type="button" data-color="yellow" aria-label="Yellow" aria-pressed="false"></button>
-          <button class="color-swatch" type="button" data-color="green" aria-label="Green" aria-pressed="false"></button>
-          <button class="color-swatch" type="button" data-color="blue" aria-label="Blue" aria-pressed="false"></button>
-          <button class="color-swatch" type="button" data-color="purple" aria-label="Purple" aria-pressed="false"></button>
-          <button class="color-swatch" type="button" data-color="pink" aria-label="Pink" aria-pressed="false"></button>
-        </div>
-        <p class="status" id="status" aria-live="polite">Red Wisp is here.</p>
-      </section>
-      <footer class="footer"><span>Small steps, good company.</span><span>Built with Tauri + TypeScript</span></footer>
-    </main>
+  <body data-tauri-drag-region="deep">
+    <div class="stage">
+      <div class="wisp-holder" id="wisp-holder">
+        <svg
+          class="wisp"
+          viewBox="0 0 200 200"
+          role="img"
+          aria-label="Wisp, a small glowing companion"
+        >
+          <g class="wisp__embers" aria-hidden="true">
+            <circle class="ember" cx="62.3" cy="25.2" r="2.1" />
+            <circle class="ember" cx="165.8" cy="45.7" r="3.7" />
+            <circle class="ember" cx="33" cy="68.2" r="2.5" />
+            <circle class="ember" cx="168.8" cy="101.4" r="2.1" />
+          </g>
+          <g class="wisp__character">
+            <path
+              class="wisp__crest"
+              d="M 74 63 C 84 54 93 46 101.5 39.2 C 103 38 104.6 37.8 105 38.6 C 106.5 41.5 109.5 48 113.5 53.2 C 115.5 55.6 118.5 57 122 58.5 L 128 63 Z"
+            />
+            <circle class="wisp__paw" cx="43.6" cy="141.6" r="14.1" />
+            <circle class="wisp__paw" cx="156.4" cy="141.6" r="14.1" />
+            <circle class="wisp__orb" cx="99.9" cy="108.2" r="54.6" />
+            <g class="wisp__face">
+              <g class="wisp__eye wisp__eye--left">
+                <ellipse class="wisp__sclera" cx="80.1" cy="102.5" rx="15.2" ry="18" />
+                <g class="wisp__pupil">
+                  <ellipse class="wisp__iris" cx="80.9" cy="105" rx="8.8" ry="10.3" />
+                  <circle class="wisp__glint" cx="75.6" cy="96.9" r="3.9" />
+                  <circle class="wisp__glint wisp__glint--small" cx="85.9" cy="110.4" r="1.6" />
+                </g>
+                <path class="wisp__lid" d="M 68 100.5 Q 80.1 107.5 92.2 100.5" />
+              </g>
+              <g class="wisp__eye wisp__eye--right">
+                <ellipse class="wisp__sclera" cx="119.9" cy="102.5" rx="15.2" ry="18" />
+                <g class="wisp__pupil">
+                  <ellipse class="wisp__iris" cx="120.7" cy="105" rx="8.8" ry="10.3" />
+                  <circle class="wisp__glint" cx="115.4" cy="96.9" r="3.9" />
+                  <circle class="wisp__glint wisp__glint--small" cx="125.7" cy="110.4" r="1.6" />
+                </g>
+                <path class="wisp__lid" d="M 107.6 100.5 Q 119.7 107.5 131.8 100.5" />
+              </g>
+              <path class="wisp__smile" d="M 92 133 Q 100 136.2 108 133" />
+            </g>
+          </g>
+        </svg>
+      </div>
+    </div>
   </body>
 </html>

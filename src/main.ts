@@ -1,28 +1,60 @@
-import "./styles.css";
+import './styles.css';
 
-const mascotFiles = import.meta.glob<string>("../assets/mascot/*.png", {
-  eager: true,
-  import: "default",
-  query: "?url",
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { createColourMenu, type ColourMenu } from './menu';
+import { loadSettings, saveSettings } from './settings';
+import type { ColourId } from './colours';
+import { createWisp } from './wisp';
+
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+void boot().catch((error: unknown) => {
+  // Never leave an invisible always-on-top window behind: show the wisp in the
+  // default colour even if something went wrong while starting up.
+  console.error('Wisp could not start', error);
+  document.body.classList.add('is-ready');
 });
-const mascot = document.querySelector<HTMLImageElement>("#mascot");
-const status = document.querySelector<HTMLElement>("#status");
-const swatches = document.querySelectorAll<HTMLButtonElement>(".color-swatch");
 
-swatches.forEach((swatch) => {
-  swatch.addEventListener("click", () => {
-    const color = swatch.dataset.color;
-    const imageUrl = color ? mascotFiles[`../assets/mascot/${color}.png`] : undefined;
-    if (!color || !imageUrl || !mascot || !status) return;
+async function boot(): Promise<void> {
+  const wisp = createWisp(document.documentElement, { reducedMotion });
+  let colour: ColourId = (await loadSettings()).colour;
+  wisp.setColour(colour);
+  document.body.classList.add('is-ready');
 
-    mascot.src = imageUrl;
-    mascot.alt = `${color[0].toUpperCase()}${color.slice(1)} Wisp mascot`;
-    status.textContent = `${color[0].toUpperCase()}${color.slice(1)} Wisp is here.`;
+  let menu: ColourMenu | null = null;
+  try {
+    menu = await createColourMenu({
+      onColour: (next) => void applyColour(next),
+      onQuit: () => void quit(),
+    });
+  } catch (error) {
+    console.error('Wisp could not build its menu', error);
+  }
 
-    swatches.forEach((item) => {
-      const selected = item === swatch;
-      item.classList.toggle("is-selected", selected);
-      item.setAttribute("aria-pressed", String(selected));
+  document.addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+    if (!menu) return;
+    void menu.open(colour).catch((error: unknown) => {
+      console.error('Wisp could not open its menu', error);
     });
   });
-});
+
+  // Nothing in the window is text or an image to drag around.
+  document.addEventListener('dragstart', (event) => event.preventDefault());
+  document.addEventListener('selectstart', (event) => event.preventDefault());
+
+  async function applyColour(next: ColourId): Promise<void> {
+    if (next === colour) return;
+    colour = next;
+    wisp.setColour(next, true);
+    await saveSettings({ colour: next });
+  }
+
+  async function quit(): Promise<void> {
+    if (isTauri()) {
+      await invoke('quit_app');
+      return;
+    }
+    window.close();
+  }
+}
