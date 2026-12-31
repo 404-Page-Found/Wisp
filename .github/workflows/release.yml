@@ -4,7 +4,7 @@ name: Release
 # version tag, it validates the version, builds every platform, creates the tag
 # if it is missing and publishes the GitHub release with generated notes and one
 # predictable asset per OS, installers and portables both:
-#   wisp-windows-x64-setup.exe, wisp-windows-x64.msi, wisp-windows-x64-portable.zip
+#   wisp-windows-x64-setup.exe, wisp-windows-x64-portable.zip
 #   wisp-macos-arm64.dmg, wisp-macos-arm64-portable.zip
 #   wisp-linux-x64.deb, wisp-linux-x64.rpm, wisp-linux-x64.AppImage (bonus),
 #   wisp-linux-x64-portable.zip
@@ -75,7 +75,7 @@ jobs:
         include:
           - runner: windows-latest
             name: windows-x64
-            bundles: nsis,msi
+            bundles: nsis
           - runner: macos-latest
             name: macos-arm64
             bundles: dmg,app
@@ -124,7 +124,7 @@ jobs:
 
       # One predictable name per OS, installers and portables both, so the
       # three platforms stay equal:
-      #   wisp-<os>-<arch>-setup.exe / .msi / .dmg / .deb / .rpm / .AppImage
+      #   wisp-<os>-<arch>-setup.exe / .dmg / .deb / .rpm / .AppImage
       #   wisp-<os>-<arch>-portable.zip
       - name: Package installers and portables (Windows)
         if: runner.os == 'Windows'
@@ -134,8 +134,6 @@ jobs:
           $nsis = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
           if (-not $nsis) { throw 'NSIS setup exe not found' }
           Copy-Item $nsis.FullName dist/wisp-windows-x64-setup.exe
-          $msi = Get-ChildItem src-tauri/target/release/bundle/msi/*.msi -ErrorAction SilentlyContinue | Select-Object -First 1
-          if ($msi) { Copy-Item $msi.FullName dist/wisp-windows-x64.msi }
           # Portable: the built exe on its own. WebView2 is part of Windows 10/11
           # (the Evergreen runtime), so the exe runs without installation.
           $exe = @('src-tauri/target/release/Wisp.exe','src-tauri/target/release/wisp.exe') | Where-Object { Test-Path $_ } | Select-Object -First 1
