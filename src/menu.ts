@@ -20,7 +20,8 @@ export interface MenuState {
   readonly colour: ColourId;
   readonly personality: Personality;
   readonly size: WispSize;
-  readonly startsAtLogin: boolean;
+  /** null when the system would not say, so the check is left as it was. */
+  readonly startsAtLogin: boolean | null;
 }
 
 export interface WispMenu {
@@ -105,12 +106,15 @@ export async function createWispMenu(options: WispMenuOptions): Promise<WispMenu
 
   return {
     async open(state: MenuState): Promise<void> {
-      await Promise.all([
+      const checks = [
         ...personalities.map((entry) => entry.item.setChecked(entry.id === state.personality)),
         ...colours.map((entry) => entry.item.setChecked(entry.id === state.colour)),
         ...sizes.map((entry) => entry.item.setChecked(entry.id === state.size)),
-        startup.setChecked(state.startsAtLogin),
-      ]);
+      ];
+      // An unreadable setting leaves the check alone rather than claiming the
+      // entry is off while the system may still be starting Wisp.
+      if (state.startsAtLogin !== null) checks.push(startup.setChecked(state.startsAtLogin));
+      await Promise.all(checks);
       await menu.popup();
     },
     async dispose(): Promise<void> {

@@ -33,12 +33,13 @@ async function boot(): Promise<void> {
   });
 
   // Everything about where he sits happens before the first frame shows, so he
-  // never appears in the middle of the screen and then jumps to his spot.
+  // never appears in the middle of the screen and then jumps to his spot. The
+  // resize centres the window, so the saved spot is restored afterwards rather
+  // than taken from the resize.
   if (isTauri()) {
     try {
       if (settings.size !== DEFAULT_SIZE) {
-        const placed = await resizeKeepingCentre(sizePx(settings.size));
-        if (placed) settings = { ...settings, position: placed };
+        await resizeKeepingCentre(sizePx(settings.size));
       }
       await restorePlacement(settings.position, sizePx(settings.size));
     } catch (error) {
@@ -49,19 +50,8 @@ async function boot(): Promise<void> {
   wisp.setColour(settings.colour);
   document.body.classList.add('is-ready');
 
-  let menu: WispMenu | null = null;
-  try {
-    menu = await createWispMenu({
-      onColour: (next) => void applyColour(next),
-      onPersonality: (next) => void applyPersonality(next),
-      onSize: (next) => void applySize(next),
-      onToggleStartup: () => void toggleStartup(),
-      onQuit: () => void quit(),
-    });
-  } catch (error) {
-    console.error('Wisp could not build its menu', error);
-  }
-
+  // Registered before the menu is built: building it is asynchronous, and a
+  // drag or a right-click in that window would otherwise be ignored.
   document.addEventListener('contextmenu', (event) => {
     // Outside Tauri there is no native menu to show, so leave the browser's.
     if (!menu) return;
@@ -110,6 +100,19 @@ async function boot(): Promise<void> {
     }
   }
 
+  let menu: WispMenu | null = null;
+  try {
+    menu = await createWispMenu({
+      onColour: (next) => void applyColour(next),
+      onPersonality: (next) => void applyPersonality(next),
+      onSize: (next) => void applySize(next),
+      onToggleStartup: () => void toggleStartup(),
+      onQuit: () => void quit(),
+    });
+  } catch (error) {
+    console.error('Wisp could not build its menu', error);
+  }
+
   async function save(next: Settings): Promise<void> {
     settings = next;
     await saveSettings(next);
@@ -148,9 +151,10 @@ async function boot(): Promise<void> {
       try {
         position = (await resizeKeepingCentre(sizePx(next))) ?? position;
       } catch (error) {
-        // The size did not take, so do not record it as if it had.
+        // The window may be part-way through the resize, so the size is still
+        // recorded: the menu and the next launch then agree with what was
+        // asked for, rather than disagreeing with a window that did change.
         console.error('Wisp could not change size', error);
-        return;
       }
     }
     await save({ ...settings, size: next, position });

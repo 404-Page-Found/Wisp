@@ -9,18 +9,19 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { disable, enable, isEnabled } from '@tauri-apps/plugin-autostart';
 
-export async function startsAtLogin(): Promise<boolean> {
+/** null means the system would not say, which is not the same as off. */
+export async function startsAtLogin(): Promise<boolean | null> {
   if (!isTauri()) return false;
   try {
     return await isEnabled();
   } catch (error) {
     console.warn('Wisp could not read the start-at-login setting', error);
-    return false;
+    return null;
   }
 }
 
 /** Turn it on or off, and report what the system says afterwards. */
-export async function setStartsAtLogin(enabled: boolean): Promise<boolean> {
+export async function setStartsAtLogin(enabled: boolean): Promise<boolean | null> {
   if (!isTauri()) return false;
   try {
     if (enabled) await enable();

@@ -17,7 +17,18 @@ pub struct Settings {
     colour: Option<String>,
     personality: Option<String>,
     size: Option<String>,
+    /// Read leniently: a position that is not two integers is dropped, rather
+    /// than taking the whole settings file (colour, personality, size) with it.
+    #[serde(default, deserialize_with = "lenient_position")]
     position: Option<Position>,
+}
+
+fn lenient_position<'de, D>(deserializer: D) -> Result<Option<Position>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Option::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(value.and_then(|value| serde_json::from_value(value).ok()))
 }
 
 fn settings_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {

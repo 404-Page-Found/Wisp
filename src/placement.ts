@@ -35,16 +35,21 @@ export function isWindowPosition(value: unknown): value is WindowPosition {
 /**
  * Put the window back where it was left. A spot that is no longer on any screen
  * is ignored, which leaves him at the centred position from the window config.
+ *
+ * `sizePx` is the window's edge in logical pixels, the same unit the window is
+ * created with; monitors report physical pixels, so the two are converted with
+ * the window's scale factor before they are compared.
  */
 export async function restorePlacement(
   position: WindowPosition | null,
   sizePx: number,
 ): Promise<void> {
   if (!position) return;
-  const monitors = await monitorsOrNothing();
+  const window = getCurrentWindow();
+  const [monitors, scale] = await Promise.all([monitorsOrNothing(), window.scaleFactor()]);
   if (monitors.length === 0) return;
-  if (!overlapsAny(position, sizePx, monitors)) return;
-  await getCurrentWindow().setPosition(new PhysicalPosition(position.x, position.y));
+  if (!overlapsAny(position, sizePx * scale, monitors)) return;
+  await window.setPosition(new PhysicalPosition(position.x, position.y));
 }
 
 /**
@@ -66,6 +71,10 @@ export async function resizeKeepingCentre(px: number): Promise<WindowPosition | 
   };
 
   await window.setSize(new LogicalSize(px, px));
+
+  // Without the screens there is nothing to clamp against, so he stays where
+  // the window manager put him rather than at an unchecked position.
+  if (monitors.length === 0) return null;
 
   const physical = px * scale;
   const wanted = {
@@ -134,26 +143,17 @@ function clampToScreen(
 ): WindowPosition {
   if (monitors.length === 0) return position;
 
-  const centre = { x: position.x + sizePx / 2, y: position.y + sizePx / 2 };
-  const monitor =
-    monitors.find((candidate) => inside(candidate, centre)) ??
-    monitors.reduce((best, candidate) =>
-      overlapArea(candidate, position, sizePx) > overlapArea(best, position, sizePx) ? candidate : best,
-    );
+  // The screen with the most of the window on it, which for a window straddling
+  // two displays is the one it mostly covers rather than the one holding its
+  // centre.
+  const monitor = monitors.reduce((best, candidate) =>
+    overlapArea(candidate, position, sizePx) > overlapArea(best, position, sizePx) ? candidate : best,
+  );
 
   return {
     x: Math.round(clamp(position.x, monitor.position.x, right(monitor) - sizePx)),
     y: Math.round(clamp(position.y, monitor.position.y, bottom(monitor) - sizePx)),
   };
-}
-
-function inside(monitor: Monitor, point: WindowPosition): boolean {
-  return (
-    point.x >= monitor.position.x &&
-    point.x < right(monitor) &&
-    point.y >= monitor.position.y &&
-    point.y < bottom(monitor)
-  );
 }
 
 function overlapArea(monitor: Monitor, position: WindowPosition, sizePx: number): number {
