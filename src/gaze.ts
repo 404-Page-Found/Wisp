@@ -34,13 +34,16 @@ export function createGaze(): Gaze {
   let poll: number | null = null;
   let disposed = false;
   let warned = false;
+  let pointerMove: ((event: PointerEvent) => void) | null = null;
 
   const record = (dx: number, dy: number): void => {
     const distance = Math.hypot(dx, dy);
-    if (lastPoint && Math.hypot(dx - lastPoint.x, dy - lastPoint.y) > MOVED_PX) {
+    // The first sighting counts as movement, and the anchor only moves once the
+    // cursor has actually travelled, so a slow drift still counts as moving.
+    if (!lastPoint || Math.hypot(dx - lastPoint.x, dy - lastPoint.y) > MOVED_PX) {
       lastMoveAt = Date.now();
+      lastPoint = { x: dx, y: dy };
     }
-    lastPoint = { x: dx, y: dy };
     reading = {
       x: distance > 0.5 ? dx / distance : 0,
       y: distance > 0.5 ? dy / distance : 0,
@@ -78,9 +81,11 @@ export function createGaze(): Gaze {
     void read();
     poll = window.setInterval(() => void read(), POLL_MS);
   } else {
-    window.addEventListener('pointermove', (event) => {
+    const onPointerMove = (event: PointerEvent): void => {
       record(event.clientX - window.innerWidth / 2, event.clientY - window.innerHeight / 2);
-    });
+    };
+    window.addEventListener('pointermove', onPointerMove);
+    pointerMove = onPointerMove;
   }
 
   return {
@@ -89,6 +94,8 @@ export function createGaze(): Gaze {
       disposed = true;
       if (poll !== null) window.clearInterval(poll);
       poll = null;
+      if (pointerMove) window.removeEventListener('pointermove', pointerMove);
+      pointerMove = null;
     },
   };
 }

@@ -88,6 +88,9 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
   let lookingAway = false;
   let stroll = 0;
   let busyUntil = 0;
+  let flareTimer: number | null = null;
+  /** Last time Page touched the wisp itself, so a poke counts as company. */
+  let lastContactAt = 0;
   let gaze: Gaze | null = null;
 
   if (!reduced) startLife();
@@ -100,6 +103,7 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
     root.style.setProperty('--wisp-ember', palette.ember);
     root.style.setProperty('--wisp-sclera', palette.sclera);
     root.style.setProperty('--wisp-ink', palette.ink);
+    lastContactAt = Date.now();
 
     if (!celebrate || reduced) return;
     cheer();
@@ -116,11 +120,13 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
   function setPersonality(next: Personality): void {
     if (next === personality) return;
     personality = next;
+    lastContactAt = Date.now();
     // Calm means still: whatever he was in the middle of stops where it is.
     if (personality === 'calm') settle();
   }
 
   function poke(): void {
+    lastContactAt = Date.now();
     setDrowsy(false);
     if (reduced) return;
     if (personality === 'calm') {
@@ -150,6 +156,8 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
   function stopLife(): void {
     timers.forEach((timer) => window.clearTimeout(timer));
     timers.clear();
+    cancelMotion();
+    flareTimer = null;
     gaze?.dispose();
     gaze = null;
     setBlinking(false);
@@ -162,16 +170,23 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
     holder?.classList.remove('is-excited', 'is-drowsy', 'is-waking', 'is-cheering');
   }
 
-  function wait(callback: () => void, delay: number): void {
+  function wait(callback: () => void, delay: number): number {
     const timer = window.setTimeout(() => {
       timers.delete(timer);
       if (!disposed) callback();
     }, delay);
     timers.add(timer);
+    return timer;
   }
 
   function between([min, max]: readonly [number, number]): number {
     return min + Math.random() * (max - min);
+  }
+
+  /** Stop a movement part-way through, so none outlives the state that began it. */
+  function cancelMotion(): void {
+    motion?.getAnimations().forEach((animation) => animation.cancel());
+    holder?.getAnimations().forEach((animation) => animation.cancel());
   }
 
   /** True when he is free to start something new. */
@@ -203,10 +218,16 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
   /** Embers brighten and throw a few sparks, and the glow behind him comes up. */
   function flare(): void {
     if (!holder || reduced) return;
+    // A second flare replaces the first, rather than the first one's cleanup
+    // cutting the second one short.
+    if (flareTimer !== null) window.clearTimeout(flareTimer);
     holder.classList.remove('is-excited');
     void holder.offsetWidth;
     holder.classList.add('is-excited');
-    wait(() => holder.classList.remove('is-excited'), EXCITED_MS);
+    flareTimer = wait(() => {
+      flareTimer = null;
+      holder?.classList.remove('is-excited');
+    }, EXCITED_MS);
   }
 
   function blinkOnce(): void {
@@ -279,7 +300,7 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
     }
     lookRandom();
     wait(() => {
-      if (!drowsy && !lookingAway && !gaze?.current()) centreLook();
+      if (!drowsy && !lookingAway && (personality === 'calm' || !gaze?.current())) centreLook();
     }, between(GLANCE_HOLD_MS));
   }
 
@@ -293,7 +314,7 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
         wait(() => {
           lookingAway = false;
           const reading = gaze?.current();
-          if (reading && !drowsy) lookAt(reading);
+          if (reading && !drowsy && personality === 'lively') lookAt(reading);
         }, between(LOOK_AWAY_HOLD_MS));
       }
       scheduleLookAway();
@@ -302,6 +323,7 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
 
   function hop(): void {
     if (!motion) return;
+    cancelMotion();
     busyUntil = Date.now() + HOP_MS + 120;
     motion.animate(
       [
@@ -349,6 +371,7 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
 
   function spin(): void {
     if (!holder) return;
+    cancelMotion();
     busyUntil = Date.now() + SPIN_MS + 80;
     holder.animate(
       [
@@ -364,6 +387,7 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
   /** The Calm answer to a poke: a small squash instead of a spin. */
   function nudge(): void {
     if (!holder) return;
+    cancelMotion();
     holder.animate(
       [
         { transform: 'scale(1, 1)' },
@@ -377,6 +401,7 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
   }
 
   function settle(): void {
+    cancelMotion();
     lookingAway = false;
     walkTo(0);
     centreLook();
@@ -392,7 +417,8 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
       settle();
       return;
     }
-    if (reduced) return;
+    // Calm wakes without the stretch: the droop lifts, nothing else moves.
+    if (reduced || personality === 'calm') return;
     void holder.offsetWidth;
     holder.classList.add('is-waking');
     wait(() => holder.classList.remove('is-waking'), WAKING_MS);
@@ -408,7 +434,7 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
     wait(() => {
       const reading = gaze?.current() ?? null;
       if (reading) {
-        const stillFor = Date.now() - reading.lastMoveAt;
+        const stillFor = Date.now() - Math.max(reading.lastMoveAt, lastContactAt);
         if (!drowsy && stillFor > DROWSY_AFTER_MS) setDrowsy(true);
         else if (drowsy && stillFor < GAZE_TICK_MS * 2) setDrowsy(false);
         if (!drowsy && personality === 'lively' && !lookingAway) lookAt(reading);

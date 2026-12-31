@@ -69,12 +69,12 @@ async function boot(): Promise<void> {
       pressed = null;
       return;
     }
-    if (Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) < DRAG_THRESHOLD_PX) return;
+    if (Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) <= DRAG_THRESHOLD_PX) return;
     pressed = null;
     if (isTauri()) void getCurrentWindow().startDragging();
   });
-  document.addEventListener('pointerup', () => {
-    if (!pressed) return;
+  document.addEventListener('pointerup', (event) => {
+    if (!pressed || event.button !== 0) return;
     pressed = null;
     wisp.poke();
   });

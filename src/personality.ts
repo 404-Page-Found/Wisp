@@ -1,7 +1,8 @@
 /**
  * How much life Wisp shows. Lively is the default: he hops, strolls, follows
- * the cursor and spins when poked. Calm keeps the breathing, the blinking and
- * the embers, and drops the rest, for when he is sitting next to work.
+ * the cursor and spins when poked. Calm keeps the breathing, the blinking, the
+ * embers, an occasional slow glance and the sleepy droop, and drops the moving
+ * parts, for when he is sitting next to work.
  */
 export type Personality = 'calm' | 'lively';
 

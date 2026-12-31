@@ -147,6 +147,8 @@ body.is-ready .wisp-holder { opacity: 1; }
 
 .wisp-holder.is-drowsy .wisp__lid { opacity: 0.38; }
 
+.wisp-holder.is-drowsy .wisp__eye.is-blinking .wisp__lid { opacity: 1; }
+
 .wisp-holder.is-drowsy .wisp__embers { opacity: 0.4; }
 
 .wisp__pupil {
@@ -245,6 +247,9 @@ body.is-ready .wisp-holder { opacity: 1; }
   }
 
   .wisp-motion { transition: none !important; }
+
+  /* Keep the fade-in, drop the droop's slide. */
+  .wisp-holder { transition: opacity 260ms ease; }
 
   .wisp__pupil,
   .wisp__sclera,

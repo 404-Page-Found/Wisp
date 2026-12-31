@@ -21,7 +21,7 @@ To build the frontend only, run `npm run build`. To create a desktop bundle, run
 
 - **Drag** the wisp anywhere on screen.
 - **Click** him, without dragging, for a poke.
-- **Right-click** for how lively he is (Calm or Lively), the colourways (red, orange, yellow, green, blue, purple, pink) and Quit.
+- **Right-click** in the desktop app for how lively he is (Calm or Lively), the colourways (red, orange, yellow, green, blue, purple, pink) and Quit. In a plain browser there is no native menu, so the browser's own menu is left alone.
 - The chosen colour and personality are remembered between launches.
 
 ## What he does
@@ -35,9 +35,11 @@ Lively is the default. On top of the breathing, the blinking and the four drifti
 - **Embers flaring when excited.** A poke or a colour change brightens the embers, throws a few sparks and brings up the soft glow behind him for about a second.
 - **A sleepy droop when nobody is around.** After five minutes with the cursor still, he sags, his eyelids come down, the embers dim and he stops hopping and strolling. The next cursor movement wakes him with a small stretch.
 
-**Calm** keeps the breathing, the blinking, the embers and an occasional slow glance. Hops, strolls, following the cursor and the spin are off, and a poke gets a small squash instead of a spin.
+**Calm** keeps the breathing, the blinking, the embers, an occasional slow glance and the sleepy droop (he wakes from it without the stretch). Hops, strolls, following the cursor and the spin are off, and a poke gets a small squash instead of a spin.
 
-Every hop and stroll happens inside his own 240×240 window. The window itself never moves on its own, so he never ends up over whatever is being worked on, and there is no size, position or startup behaviour here.
+With the system's reduce-motion setting on, none of it runs: no timers, no cursor polling, no transitions, and he holds still.
+
+Every hop and stroll happens inside his own 240×240 window, so the animations never carry him anywhere. The window itself stays where it was left (it starts centred) and never moves on its own; there is no size, position or startup behaviour here.
 
 In `npm run dev` in a plain browser the cursor is only visible while the pointer is over the window, because a page cannot read the global cursor position; the desktop app reads it from the window API.
 
