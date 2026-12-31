@@ -45,6 +45,23 @@ jobs:
         with:
           args: --bundles nsis,msi
 
+      - name: Package Windows portable
+        shell: pwsh
+        run: |
+          $exe = @('src-tauri/target/release/Wisp.exe','src-tauri/target/release/wisp.exe') | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $exe) { throw 'built exe not found for the portable zip' }
+          New-Item -ItemType Directory -Force dist, portable | Out-Null
+          Copy-Item $exe portable/Wisp.exe
+          Compress-Archive -Path portable/* -DestinationPath dist/wisp-windows-x64-portable.zip -Force
+          Get-Item dist/wisp-windows-x64-portable.zip | Format-Table Name,Length
+
+      - name: Upload Windows portable
+        uses: actions/upload-artifact@v4
+        with:
+          name: wisp-windows-x64-portable
+          path: dist/wisp-windows-x64-portable.zip
+          if-no-files-found: error
+
       - name: Upload NSIS installer
         uses: actions/upload-artifact@v4
         with:
