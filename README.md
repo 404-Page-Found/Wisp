@@ -37,7 +37,7 @@ Lively is the default. On top of the breathing, the blinking and the four drifti
 
 **Calm** keeps the breathing, the blinking, the embers, an occasional slow glance and the sleepy droop (he wakes from it without the stretch). Hops, strolls, following the cursor and the spin are off, and a poke gets a small squash instead of a spin.
 
-With the system's reduce-motion setting on, none of it runs: no timers, no cursor polling, no transitions, and he holds still.
+With the system's reduce-motion setting on, none of it runs: no timers, no cursor polling and no animations, so he holds still. The fade-in and the colour cross-fade stay, because they are what makes the first frame and a colour change look right.
 
 Every hop and stroll happens inside his own 240×240 window, so the animations never carry him anywhere. The window itself stays where it was left (it starts centred) and never moves on its own; there is no size, position or startup behaviour here.
 

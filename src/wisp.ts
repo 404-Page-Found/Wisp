@@ -81,6 +81,8 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
   const embers = Array.from(document.querySelectorAll<SVGCircleElement>('.ember'));
 
   const timers = new Set<number>();
+  /** The movements we started, so stopping him does not cancel CSS transitions. */
+  const movements = new Set<Animation>();
   let disposed = false;
   let reduced = options.reducedMotion;
   let personality = options.personality;
@@ -185,8 +187,21 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
 
   /** Stop a movement part-way through, so none outlives the state that began it. */
   function cancelMotion(): void {
-    motion?.getAnimations().forEach((animation) => animation.cancel());
-    holder?.getAnimations().forEach((animation) => animation.cancel());
+    movements.forEach((animation) => animation.cancel());
+    movements.clear();
+  }
+
+  function startMovement(
+    element: HTMLElement,
+    keyframes: Keyframe[],
+    options: KeyframeAnimationOptions,
+  ): void {
+    const animation = element.animate(keyframes, options);
+    movements.add(animation);
+    const forget = (): void => {
+      movements.delete(animation);
+    };
+    animation.finished.then(forget, forget);
   }
 
   /** True when he is free to start something new. */
@@ -325,7 +340,8 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
     if (!motion) return;
     cancelMotion();
     busyUntil = Date.now() + HOP_MS + 120;
-    motion.animate(
+    startMovement(
+      motion,
       [
         { transform: 'translateY(0)', offset: 0, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' },
         { transform: 'translateY(-11px)', offset: 0.42 },
@@ -373,7 +389,8 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
     if (!holder) return;
     cancelMotion();
     busyUntil = Date.now() + SPIN_MS + 80;
-    holder.animate(
+    startMovement(
+      holder,
       [
         { transform: 'rotate(0deg) scale(1)' },
         { transform: 'rotate(160deg) scale(1.05)' },
@@ -388,7 +405,8 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
   function nudge(): void {
     if (!holder) return;
     cancelMotion();
-    holder.animate(
+    startMovement(
+      holder,
       [
         { transform: 'scale(1, 1)' },
         { transform: 'scale(1.035, 0.965)' },
