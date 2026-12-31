@@ -12,6 +12,8 @@ export interface WispOptions {
 
 export interface Wisp {
   setColour(colour: ColourId, celebrate?: boolean): void;
+  /** Follow the system setting, including when it changes while running. */
+  setReducedMotion(reduced: boolean): void;
   dispose(): void;
 }
 
@@ -39,6 +41,7 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
 
   const timers = new Set<number>();
   let disposed = false;
+  let reduced = options.reducedMotion;
 
   const wait = (callback: () => void, delay: number): void => {
     const timer = window.setTimeout(() => {
@@ -51,13 +54,9 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
   const between = ([min, max]: readonly [number, number]): number =>
     min + Math.random() * (max - min);
 
-  if (!options.reducedMotion) {
-    scatterEmbers();
-    scheduleBlink();
-    scheduleGlance();
-  }
+  if (!reduced) startLife();
 
-  return { setColour, dispose };
+  return { setColour, setReducedMotion, dispose };
 
   function setColour(colour: ColourId, celebrate = false): void {
     const palette = paletteFor(colour);
@@ -74,10 +73,32 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
     wait(() => holder.classList.remove('is-cheering'), 560);
   }
 
+  function setReducedMotion(next: boolean): void {
+    if (next === reduced) return;
+    reduced = next;
+    stopLife();
+    if (!reduced) startLife();
+  }
+
   function dispose(): void {
     disposed = true;
+    stopLife();
+  }
+
+  function startLife(): void {
+    scatterEmbers();
+    scheduleBlink();
+    scheduleGlance();
+  }
+
+  function stopLife(): void {
     timers.forEach((timer) => window.clearTimeout(timer));
     timers.clear();
+    setBlinking(false);
+    pupils.forEach((pupil) => {
+      pupil.style.removeProperty('--look-x');
+      pupil.style.removeProperty('--look-y');
+    });
   }
 
   /** Give every ember its own rhythm so the drift never looks mechanical. */
@@ -93,6 +114,7 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
   }
 
   function scheduleBlink(): void {
+    if (reduced) return;
     wait(() => {
       const doubleBlink = Math.random() < 0.22;
       setBlinking(true);
@@ -114,6 +136,7 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
   }
 
   function scheduleGlance(): void {
+    if (reduced) return;
     wait(() => {
       const [x, y] = GLANCES[Math.floor(Math.random() * GLANCES.length)];
       pupils.forEach((pupil) => {

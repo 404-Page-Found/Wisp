@@ -70,7 +70,7 @@ body.is-ready .wisp-holder { opacity: 1; }
   transition: fill 280ms ease;
 }
 
-.wisp__sclera { fill: var(--wisp-sclera); transition: fill 280ms ease; }
+.wisp__sclera { fill: var(--wisp-sclera); }
 .wisp__iris { fill: var(--wisp-ink); transition: fill 280ms ease; }
 .wisp__glint { fill: #ffffff; }
 
@@ -85,7 +85,7 @@ body.is-ready .wisp-holder { opacity: 1; }
 .wisp__sclera,
 .wisp__pupil,
 .wisp__lid {
-  transition: opacity 70ms ease;
+  transition: opacity 70ms ease, fill 280ms ease;
 }
 
 .wisp__lid {

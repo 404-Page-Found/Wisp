@@ -6,7 +6,7 @@ import { loadSettings, saveSettings } from './settings';
 import type { ColourId } from './colours';
 import { createWisp } from './wisp';
 
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 void boot().catch((error: unknown) => {
   // Never leave an invisible always-on-top window behind: show the wisp in the
@@ -16,7 +16,7 @@ void boot().catch((error: unknown) => {
 });
 
 async function boot(): Promise<void> {
-  const wisp = createWisp(document.documentElement, { reducedMotion });
+  const wisp = createWisp(document.documentElement, { reducedMotion: motionPreference.matches });
   let colour: ColourId = (await loadSettings()).colour;
   wisp.setColour(colour);
   document.body.classList.add('is-ready');
@@ -32,14 +32,17 @@ async function boot(): Promise<void> {
   }
 
   document.addEventListener('contextmenu', (event) => {
-    event.preventDefault();
+    // Outside Tauri there is no native menu to show, so leave the browser's.
     if (!menu) return;
+    event.preventDefault();
     void menu.open(colour).catch((error: unknown) => {
       console.error('Wisp could not open its menu', error);
     });
   });
 
   // Nothing in the window is text or an image to drag around.
+  motionPreference.addEventListener('change', (event) => wisp.setReducedMotion(event.matches));
+
   document.addEventListener('dragstart', (event) => event.preventDefault());
   document.addEventListener('selectstart', (event) => event.preventDefault());
 
