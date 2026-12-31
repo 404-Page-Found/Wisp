@@ -195,9 +195,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ needs.release.outputs.tag }}
     steps:
+      # Credentials stay persisted here: this job pushes the tag.
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
 
       - uses: actions/download-artifact@v4
         with:
