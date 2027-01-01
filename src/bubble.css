@@ -33,7 +33,8 @@
   display: block;
   position: relative;
   padding: 7px 10px;
-  font-size: 12px;
+  /* Sized by the bubble it sits in, which is what knows the window size. */
+  font-size: inherit;
   line-height: 1.3;
   text-align: center;
 }
