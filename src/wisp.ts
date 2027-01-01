@@ -12,6 +12,12 @@ import { paletteFor, type ColourId } from './colours';
 import { createGaze, type Gaze, type GazeReading } from './gaze';
 import type { Personality } from './personality';
 
+/**
+ * The faces he can wear while he says something. The mouth, the eyes and the
+ * crest carry it; nothing here changes how he moves.
+ */
+export type Expression = 'neutral' | 'happy' | 'curious' | 'surprised' | 'sleepy';
+
 export interface WispOptions {
   /** When true, no timers start and the character stays still. */
   readonly reducedMotion: boolean;
@@ -27,6 +33,15 @@ export interface Wisp {
   poke(): void;
   /** The app Page is working in changed, and he noticed. */
   reactToFocus(): void;
+  /** The face that goes with a line. null returns him to his resting face. */
+  setExpression(expression: Expression | null): void;
+  /** Lean into a walk while his window is being moved along an edge. */
+  startWalk(direction: 1 | -1): void;
+  endWalk(): void;
+  /** Squash against something he just walked into. */
+  bumpEdge(direction: 1 | -1): void;
+  /** True when he is free to start wandering, so the window may move too. */
+  canWander(): boolean;
   dispose(): void;
 }
 
@@ -61,6 +76,9 @@ const EDGE_HOLD_MS = 760;
 
 /** How long his eyes stay on a new app before drifting back. */
 const FOCUS_LOOK_HOLD_MS = 1200;
+
+/** How long the idle timers stand down while his window walks an edge. */
+const WALK_HOLD_MS = 60_000;
 
 const SPIN_MS = 760;
 const EXCITED_MS = 1150;
@@ -111,7 +129,19 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
 
   if (!reduced) startLife();
 
-  return { setColour, setReducedMotion, setPersonality, poke, reactToFocus, dispose };
+  return {
+    setColour,
+    setReducedMotion,
+    setPersonality,
+    poke,
+    reactToFocus,
+    setExpression,
+    startWalk,
+    endWalk,
+    bumpEdge,
+    canWander,
+    dispose,
+  };
 
   function setColour(colour: ColourId, celebrate = false): void {
     const palette = paletteFor(colour);
@@ -429,6 +459,43 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
     wait(() => {
       if (!drowsy) centreLook();
     }, FOCUS_LOOK_HOLD_MS);
+  }
+
+  function setExpression(expression: Expression | null): void {
+    if (!holder) return;
+    // Neutral is the face he already has, so it is the absence of an expression
+    // rather than a sixth set of rules.
+    if (expression === null || expression === 'neutral') {
+      delete holder.dataset.expression;
+      return;
+    }
+    holder.dataset.expression = expression;
+  }
+
+  /**
+   * He is being carried along an edge: lean into it, bob at walking pace, and
+   * keep the idle timers out of the way until it is over.
+   */
+  function startWalk(direction: 1 | -1): void {
+    if (!motion || reduced) return;
+    cancelMotion();
+    busyUntil = Date.now() + WALK_HOLD_MS;
+    motion.style.transform = `translateX(${(direction * 5).toFixed(1)}px) rotate(${(direction * 2.4).toFixed(2)}deg)`;
+    holder?.classList.add('is-walking');
+  }
+
+  function endWalk(): void {
+    busyUntil = 0;
+    holder?.classList.remove('is-walking');
+    if (motion) motion.style.removeProperty('transform');
+  }
+
+  function bumpEdge(direction: 1 | -1): void {
+    bump(direction);
+  }
+
+  function canWander(): boolean {
+    return restless();
   }
 
   function scheduleEdgeWalk(): void {

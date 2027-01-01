@@ -34,7 +34,8 @@ Lively is the default. On top of the breathing, the blinking and the four drifti
 
 - **Little hops.** Every 9 to 22 seconds he hops twice, a few pixels each time, with a pause between.
 - **Short strolls.** Every 24 to 58 seconds he shuffles 9 to 18 pixels to one side, leans into it, stays there for a few seconds and walks back.
-- **Walking into the edge.** Every 38 to 82 seconds he walks until he is pressed against the window's edge, squashes flat against it, and wanders back. The window itself never moves: the edge he bumps is his own window's side, so he can never end up over your work.
+- **Walking into the edge.** Every 38 to 82 seconds he walks until he is pressed against the window's edge, squashes flat against it, and wanders back. The edge he bumps is his own window's side, so nothing moves on screen while he does it.
+- **Walking along a screen edge.** Every minute and a half to three minutes, if he is already sitting against the top or bottom of a screen, he walks 40 to 130 pixels along it, leaning into the step, and stops. His window moves with him, which is the one time it moves on its own: he only walks an edge he is already on, never across the middle of the screen, and he bumps and turns back when he runs out of edge. A press on him, a drag, reduce-motion or Calm all stop it.
 - **Curious glances.** His pupils follow the cursor, from wherever it is on screen, and drift back to the middle when it is close enough to be on his face. Every 14 to 30 seconds he looks at something else for a moment, then back.
 - **Noticing the app you are in.** When you switch to a different app he hops, swings his eyes over and lets the embers flare. He reads the app's process name only, never a window title or a file name, and on a platform where that cannot be read he simply does not react.
 - **A spin when poked.** A still click turns him a full circle, once, with a slight lean into the turn.
@@ -50,6 +51,8 @@ Every hop and stroll happens inside his own window, so the animations never carr
 ## The bubble
 
 He says things from a balloon above his head: a hello when he starts, and the occasional line when he is poked. While a bubble is up the character shifts down nine pixels to make room for it, so a line never covers his face and the window never has to grow.
+
+Every line comes with the face that says it, and the face comes down with the line. There are five: a resting face, happy (a wide grin and fuller eyes), curious (a tilt of the crest), surprised (a round mouth and wide eyes) and sleepy (his shut-eye droop and a flat mouth).
 
 There are three styles, chosen in the settings window and previewed there on a little desktop:
 
@@ -83,6 +86,7 @@ In `npm run dev` in a plain browser the cursor is only visible while the pointer
 - `src/theme.ts` resolves Light, Dark and Follow system, and keeps following the system while the app runs.
 - `src/picker.ts` is the first-run question.
 - `src/focus.ts` asks which app is in front, and stays quiet where that cannot be read.
+- `src/edges.ts` walks his window along the screen edge he is sitting on, and stops when he runs out of edge.
 - `src/gaze.ts` is where the cursor is, from the window API or from pointer events in a browser.
 - `src/colours.ts` holds the seven palettes, sampled from the mascot art.
 - `src/personality.ts` holds Calm and Lively.

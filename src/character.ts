@@ -48,7 +48,12 @@ const INNER = `
         <path class="wisp__lid" d="M 107.6 100.5 Q 119.7 107.5 131.8 100.5" />
         <path class="wisp__drowsy-lid" d="M 107.8 104 Q 119.9 99 132 104" />
       </g>
-      <path class="wisp__smile" d="M 92 133 Q 100 136.2 108 133" />
+      <g class="wisp__mouths">
+        <path class="wisp__smile" d="M 92 133 Q 100 136.2 108 133" />
+        <path class="wisp__grin" d="M 87 129.4 Q 100 144.5 113 129.4" />
+        <path class="wisp__flat" d="M 93 133.6 L 107 133.6" />
+        <ellipse class="wisp__round" cx="100" cy="134.6" rx="4" ry="5" />
+      </g>
     </g>
   </g>
   <g class="wisp__zzz" aria-hidden="true">

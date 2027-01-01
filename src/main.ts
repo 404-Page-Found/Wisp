@@ -7,6 +7,7 @@ import { emit, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { createBubble } from './bubble';
 import { characterSvg } from './character';
+import { cancelEdgeWalk, walkAlongEdge } from './edges';
 import { watchActiveApp } from './focus';
 import { createWispMenu, type WispMenu } from './menu';
 import { createPicker } from './picker';
@@ -18,7 +19,7 @@ import { createTheme } from './theme';
 import type { ColourId } from './colours';
 import type { Personality } from './personality';
 import type { WispSize } from './size';
-import { createWisp } from './wisp';
+import { createWisp, type Expression } from './wisp';
 
 const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -32,13 +33,16 @@ const PICKER_HEIGHT = 360;
 /** Long enough that the window is settled before he says anything. */
 const GREETING_DELAY_MS = 1500;
 
-/** A line he might say when poked, so the bubble is not only a launch thing. */
-const POKE_LINES: readonly string[] = [
-  'Hey.',
-  'That tickles.',
-  'Still here.',
-  'Oh, hello.',
+/** A line he might say when poked, with the face that says it. */
+const POKE_LINES: readonly { readonly text: string; readonly expression: Expression }[] = [
+  { text: 'Hey.', expression: 'happy' },
+  { text: 'That tickles.', expression: 'happy' },
+  { text: 'Still here.', expression: 'curious' },
+  { text: 'Oh, hello.', expression: 'surprised' },
 ];
+
+/** How often he takes a walk along the edge of the screen he is sitting on. */
+const EDGE_WALK_DELAY_MS: readonly [number, number] = [90_000, 200_000];
 
 /** How the pet and the settings window tell each other about a change. */
 const SETTINGS_EVENT = 'wisp:settings';
@@ -85,7 +89,7 @@ async function boot(): Promise<void> {
 
   document.body.classList.add('is-ready');
 
-  window.setTimeout(() => bubble.say(greeting()), GREETING_DELAY_MS);
+  window.setTimeout(() => void speak(greeting(), 'happy'), GREETING_DELAY_MS);
 
   // Declared before any handler that reads it: the handlers below are
   // registered first and the menu is built later, so a right-click in between
@@ -109,6 +113,8 @@ async function boot(): Promise<void> {
   let pressed: { x: number; y: number } | null = null;
   document.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return;
+    // A press means Page wants him where he is, so any walk in progress stops.
+    cancelEdgeWalk();
     pressed = { x: event.clientX, y: event.clientY };
   });
   document.addEventListener('pointermove', (event) => {
@@ -125,7 +131,10 @@ async function boot(): Promise<void> {
     if (!pressed || event.button !== 0) return;
     pressed = null;
     wisp.poke();
-    if (Math.random() < 0.3) bubble.say(POKE_LINES[Math.floor(Math.random() * POKE_LINES.length)]);
+    if (Math.random() < 0.3) {
+      const line = POKE_LINES[Math.floor(Math.random() * POKE_LINES.length)];
+      void speak(line.text, line.expression);
+    }
   });
   document.addEventListener('pointercancel', () => {
     pressed = null;
@@ -152,6 +161,8 @@ async function boot(): Promise<void> {
     await listen<Settings>(SETTINGS_EVENT, (event) => void applyIncoming(event.payload));
   }
 
+  scheduleEdgeWalk();
+
   try {
     menu = await createWispMenu({
       onColour: (next) => void applyColour(next),
@@ -163,6 +174,52 @@ async function boot(): Promise<void> {
     });
   } catch (error) {
     console.error('Wisp could not build its menu', error);
+  }
+
+  /**
+   * Say something with a face to go with it. The face comes down with the line,
+   * and a line that replaces another leaves the newer face alone.
+   */
+  let speech = 0;
+  async function speak(text: string, expression: Expression = 'happy'): Promise<void> {
+    const token = ++speech;
+    wisp.setExpression(expression);
+    await bubble.say(text);
+    if (token === speech) wisp.setExpression(null);
+  }
+
+  /**
+   * A walk along the edge of the screen he is sitting on, now and then. Only
+   * Lively does it, never while reduce-motion is on, and never when he is busy
+   * or asleep: the window moving is the biggest thing he does, so it is the
+   * last thing that should happen while he is doing something else.
+   */
+  let edgeWalkTimer: number | null = null;
+
+  function scheduleEdgeWalk(): void {
+    if (!isTauri() || edgeWalkTimer !== null) return;
+    const [min, max] = EDGE_WALK_DELAY_MS;
+    edgeWalkTimer = window.setTimeout(() => {
+      edgeWalkTimer = null;
+      void walkAlongScreenEdge();
+    }, min + Math.random() * (max - min));
+  }
+
+  async function walkAlongScreenEdge(): Promise<void> {
+    try {
+      const willing =
+        settings.personality === 'lively' && !motionPreference.matches && wisp.canWander();
+      if (!willing) return;
+      await walkAlongEdge({
+        onStart: (direction) => wisp.startWalk(direction),
+        onEnd: () => wisp.endWalk(),
+        onBump: (direction) => wisp.bumpEdge(direction),
+      });
+    } catch (error) {
+      console.error('Wisp could not walk along the screen edge', error);
+    } finally {
+      scheduleEdgeWalk();
+    }
   }
 
   async function placeWindow(): Promise<void> {

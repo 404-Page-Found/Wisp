@@ -30,7 +30,8 @@ export function isBubbleStyle(value: unknown): value is BubbleStyle {
 }
 
 export interface Bubble {
-  say(text: string): void;
+  /** Show a line. Resolves when it comes down, or when another replaces it. */
+  say(text: string): Promise<void>;
   hide(): void;
   setStyle(style: BubbleStyle): void;
   dispose(): void;
@@ -44,6 +45,8 @@ const MAX_VISIBLE_MS = 9000;
 export function createBubble(root: HTMLElement, textEl: HTMLElement, style: BubbleStyle): Bubble {
   let timer: number | null = null;
   let current = style;
+  /** Settles the line on screen, so the face it wore can come down with it. */
+  let settle: (() => void) | null = null;
   paint();
 
   return { say, hide, setStyle, dispose };
@@ -59,9 +62,12 @@ export function createBubble(root: HTMLElement, textEl: HTMLElement, style: Bubb
     paint();
   }
 
-  function say(text: string): void {
+  function say(text: string): Promise<void> {
     const line = text.trim();
-    if (line.length === 0) return;
+    if (line.length === 0) return Promise.resolve();
+    // A second line takes over from the first, and the first is told so rather
+    // than left waiting for a face that has already changed.
+    finishLine();
     textEl.textContent = line;
     root.classList.add('is-showing');
     // The character moves down for as long as the bubble is up, and the stage
@@ -72,6 +78,9 @@ export function createBubble(root: HTMLElement, textEl: HTMLElement, style: Bubb
       hide,
       Math.min(MAX_VISIBLE_MS, Math.max(MIN_VISIBLE_MS, line.length * PER_CHARACTER_MS)),
     );
+    return new Promise<void>((resolve) => {
+      settle = resolve;
+    });
   }
 
   function hide(): void {
@@ -82,6 +91,13 @@ export function createBubble(root: HTMLElement, textEl: HTMLElement, style: Bubb
     root.classList.remove('is-showing');
     document.body.classList.remove('has-bubble');
     textEl.textContent = '';
+    finishLine();
+  }
+
+  function finishLine(): void {
+    const resolve = settle;
+    settle = null;
+    resolve?.();
   }
 
   function dispose(): void {
