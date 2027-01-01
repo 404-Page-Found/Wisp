@@ -6,11 +6,13 @@ arrives.
 
 ## The stack
 
-Tauri 2 and TypeScript, MIT licensed, Windows and macOS equal in the build and in
-what they get, with one exception today: the reaction to the app you switch to
-reads the foreground process name on Windows only, so macOS and Linux stay quiet
-there rather than guessing. Linux comes out of the same build and is a bonus, not
-a promise.
+Tauri 2 and TypeScript, MIT licensed. Windows and macOS are the two supported
+platforms, and both are built by CI on every push. macOS is build-verified only:
+CI compiles and packages it, and nobody has run it on a real Mac yet, so treat
+what it does there as untested until someone does. The reaction to the app you
+switch to is implemented on both: the foreground process name on Windows, the
+frontmost application on macOS. Window titles are Windows only. Linux comes out
+of the same source and is a bonus, not a promise.
 
 ## What Wisp is for
 

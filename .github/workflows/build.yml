@@ -23,6 +23,52 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  macos:
+    name: macOS build artifacts
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Build the app
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
+        with:
+          args: --bundles app
+
+      - name: Package macOS portable
+        run: |
+          set -euo pipefail
+          app="src-tauri/target/release/bundle/macos/Wisp.app"
+          test -d "$app" || { echo "built app bundle not found"; exit 1; }
+          mkdir -p dist
+          # ditto keeps the bundle's resource forks and permissions; zip alone
+          # produces an app macOS refuses to launch.
+          ditto -c -k --sequesterRsrc --keepParent "$app" dist/wisp-macos-portable.zip
+          ls -l dist
+
+      - name: Upload macOS portable
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: wisp-macos-portable
+          path: dist/wisp-macos-portable.zip
+          if-no-files-found: error
+
   windows:
     name: Windows build artifacts
     runs-on: windows-latest
