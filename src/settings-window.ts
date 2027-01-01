@@ -163,6 +163,18 @@ async function boot(): Promise<void> {
   render();
 
   if (isTauri()) {
+    // The tray can ask for a page before this window has ever been shown, so a
+    // page asked for on the way up is taken from Rust as well as listened for
+    // once the window is up.
+    try {
+      const asked = await invoke<string | null>('take_start_tab');
+      if (isPage(asked)) showPage(asked);
+    } catch (error) {
+      console.warn('Wisp could not read the page the tray asked for', error);
+    }
+    await listen<string>('wisp:show-tab', (event) => {
+      if (isPage(event.payload)) showPage(event.payload);
+    });
     // The menu can change settings while this window is open, and the other way
     // round; both sides announce and neither re-announces what it was told.
     await listen<Settings>(SETTINGS_EVENT, (event) => {
@@ -491,6 +503,10 @@ async function boot(): Promise<void> {
     startupToggle.setAttribute('aria-checked', String(startup === true));
     startupToggle.disabled = startup === null;
   }
+}
+
+function isPage(value: unknown): value is PageId {
+  return value === 'settings' || value === 'knows' || value === 'reminders';
 }
 
 function must(id: string): HTMLElement {
