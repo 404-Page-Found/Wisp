@@ -24,6 +24,10 @@ export interface Settings {
   readonly theme: ThemePreference;
   /** True once the first-run personality question has been answered. */
   readonly pickerSeen: boolean;
+  /** The window-titles rung of the consent ladder. Off unless Page says so. */
+  readonly windowTitles: boolean;
+  /** The deeper rung: what is in his files. Off unless Page says so. */
+  readonly fileContents: boolean;
   /** Top-left of the window in physical pixels, or null until he has been moved. */
   readonly position: WindowPosition | null;
 }
@@ -35,6 +39,8 @@ interface StoredSettings {
   readonly bubble?: unknown;
   readonly theme?: unknown;
   readonly pickerSeen?: unknown;
+  readonly windowTitles?: unknown;
+  readonly fileContents?: unknown;
   readonly position?: unknown;
 }
 
@@ -52,8 +58,22 @@ export async function loadSettings(): Promise<Settings> {
   const bubble = [fallback?.bubble, stored?.bubble].find(isBubbleStyle) ?? DEFAULT_BUBBLE;
   const theme = [fallback?.theme, stored?.theme].find(isThemePreference) ?? DEFAULT_THEME;
   const pickerSeen = [fallback?.pickerSeen, stored?.pickerSeen].some((value) => value === true);
+  // Both rungs are off unless something in the file says otherwise: a missing
+  // answer is not consent.
+  const windowTitles = [fallback?.windowTitles, stored?.windowTitles].some((value) => value === true);
+  const fileContents = [fallback?.fileContents, stored?.fileContents].some((value) => value === true);
   const position = [fallback?.position, stored?.position].find(isWindowPosition) ?? null;
-  return { colour, personality, size, bubble, theme, pickerSeen, position };
+  return {
+    colour,
+    personality,
+    size,
+    bubble,
+    theme,
+    pickerSeen,
+    windowTitles,
+    fileContents,
+    position,
+  };
 }
 
 export async function saveSettings(settings: Settings): Promise<void> {

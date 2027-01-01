@@ -9,6 +9,14 @@ import { createBubble } from './bubble';
 import { characterSvg } from './character';
 import { cancelEdgeWalk, walkAlongEdge } from './edges';
 import { watchActiveApp } from './focus';
+import {
+  appLabel,
+  loadObservations,
+  readTitle,
+  recordApp,
+  summarise,
+  type Learned,
+} from './memory';
 import { createWispMenu, type WispMenu } from './menu';
 import { createPicker } from './picker';
 import { restorePlacement, resizeKeepingCentre, trackPlacement } from './placement';
@@ -40,6 +48,9 @@ const POKE_LINES: readonly { readonly text: string; readonly expression: Express
   { text: 'Still here.', expression: 'curious' },
   { text: 'Oh, hello.', expression: 'surprised' },
 ];
+
+/** Within this, he was just here, so opening again is not worth a hello. */
+const RECENT_MS = 10 * 60 * 1000;
 
 /** How often he takes a walk along the edge of the screen he is sitting on. */
 const EDGE_WALK_DELAY_MS: readonly [number, number] = [90_000, 200_000];
@@ -89,7 +100,12 @@ async function boot(): Promise<void> {
 
   document.body.classList.add('is-ready');
 
-  window.setTimeout(() => void speak(greeting(), 'happy'), GREETING_DELAY_MS);
+  // Read before the recorder starts, so "back to Code" means the app he saw last
+  // time rather than the one he is about to see now.
+  const opening = await openingLine();
+  if (opening) {
+    window.setTimeout(() => void speak(opening.text, opening.expression), GREETING_DELAY_MS);
+  }
 
   // Declared before any handler that reads it: the handlers below are
   // registered first and the menu is built later, so a right-click in between
@@ -154,7 +170,10 @@ async function boot(): Promise<void> {
 
   // The app Page is working in, which is the app only: no titles, no file names.
   // Where it cannot be read, nothing happens at all.
-  const focus = watchActiveApp(() => wisp.reactToFocus());
+  const focus = watchActiveApp((app) => {
+    void rememberApp(app);
+    wisp.reactToFocus();
+  });
   window.addEventListener('pagehide', () => focus.dispose(), { once: true });
 
   if (isTauri()) {
@@ -220,6 +239,30 @@ async function boot(): Promise<void> {
     } finally {
       scheduleEdgeWalk();
     }
+  }
+
+  /**
+   * The free rung of the ladder: when, and which app came to the front. The title
+   * rides along only when Page has switched that rung on, and it is the title at
+   * the moment the app changed rather than a running transcript.
+   */
+  async function rememberApp(app: string): Promise<void> {
+    const title = settings.windowTitles ? await readTitle() : null;
+    await recordApp(app, title);
+  }
+
+  /**
+   * What he says when he opens. If he has seen Page in the last few minutes he
+   * says nothing at all, because that is not a return, it is a restart.
+   */
+  async function openingLine(): Promise<{ text: string; expression: Expression } | null> {
+    const learned: Learned = summarise(await loadObservations(), Date.now());
+    const justNow = learned.lastSeenAt !== null && Date.now() - learned.lastSeenAt < RECENT_MS;
+    if (justNow) return null;
+    if (learned.lastApp) {
+      return { text: `Back to ${appLabel(learned.lastApp)}.`, expression: 'curious' };
+    }
+    return { text: greeting(), expression: 'happy' };
   }
 
   async function placeWindow(): Promise<void> {

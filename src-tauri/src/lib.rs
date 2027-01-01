@@ -1,4 +1,5 @@
-use std::path::PathBuf;
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
@@ -24,6 +25,10 @@ pub struct Settings {
     theme: Option<String>,
     /// True once the first-run personality question has been answered.
     picker_seen: Option<bool>,
+    /// The window-titles rung of the consent ladder. Off unless Page says so.
+    window_titles: Option<bool>,
+    /// The deeper rung: what is in his files. Off unless Page says so.
+    file_contents: Option<bool>,
     /// Read leniently: a position that is not two integers is dropped, rather
     /// than taking the whole settings file (colour, personality, size) with it.
     #[serde(default, deserialize_with = "lenient_position")]
@@ -36,6 +41,117 @@ where
 {
     let value = Option::<serde_json::Value>::deserialize(deserializer)?;
     Ok(value.and_then(|value| serde_json::from_value(value).ok()))
+}
+
+/// One thing he noticed: when, and the app that was in front of Page.
+///
+/// Deliberately the smallest useful record. The title is only ever filled in when
+/// the window-titles rung is switched on, and nothing here is sent anywhere: the
+/// file is a line per change, in the app's own data directory.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Observation {
+    /// Unix milliseconds.
+    at: u64,
+    app: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
+}
+
+/// How long he keeps what he notices.
+const RETENTION_DAYS: u64 = 30;
+const DAY_MS: u64 = 24 * 60 * 60 * 1000;
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|since| since.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn observations_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_data_dir().map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+    Ok(dir.join("observations.jsonl"))
+}
+
+/// Every line he has kept, oldest first. A line that will not parse is skipped
+/// rather than taking the rest of the file with it: a half-written last line
+/// should cost one observation, not the month.
+fn read_observations(path: &Path) -> Vec<Observation> {
+    let file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(_) => return Vec::new(),
+    };
+    BufReader::new(file)
+        .lines()
+        .map_while(Result::ok)
+        .filter_map(|line| serde_json::from_str::<Observation>(&line).ok())
+        .collect()
+}
+
+/// Drop anything past the retention window, and rewrite the file only when there
+/// was something to drop.
+fn prune_observations(path: &Path, now: u64) -> Result<(), String> {
+    let kept: Vec<Observation> = read_observations(path)
+        .into_iter()
+        .filter(|observation| observation.at + RETENTION_DAYS * DAY_MS >= now)
+        .collect();
+    let total = std::fs::read_to_string(path)
+        .map(|contents| contents.lines().filter(|line| !line.is_empty()).count())
+        .unwrap_or(0);
+    if kept.len() == total {
+        return Ok(());
+    }
+    let mut contents = String::new();
+    for observation in &kept {
+        contents.push_str(&serde_json::to_string(observation).map_err(|error| error.to_string())?);
+        contents.push('\n');
+    }
+    std::fs::write(path, contents).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn record_observation(
+    app: tauri::AppHandle,
+    app_name: String,
+    title: Option<String>,
+) -> Result<(), String> {
+    let path = observations_path(&app)?;
+    let at = now_ms();
+    let mut line = serde_json::to_string(&Observation {
+        at,
+        app: app_name,
+        title,
+    })
+    .map_err(|error| error.to_string())?;
+    line.push('\n');
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+        .map_err(|error| error.to_string())?;
+    file.write_all(line.as_bytes())
+        .map_err(|error| error.to_string())?;
+    prune_observations(&path, at)
+}
+
+#[tauri::command]
+fn load_observations(app: tauri::AppHandle) -> Result<Vec<Observation>, String> {
+    let path = observations_path(&app)?;
+    // Pruned on the way out, so the page can never show something he promised to
+    // have forgotten.
+    prune_observations(&path, now_ms())?;
+    Ok(read_observations(&path))
+}
+
+#[tauri::command]
+fn forget_observations(app: tauri::AppHandle) -> Result<(), String> {
+    let path = observations_path(&app)?;
+    match std::fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 fn settings_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -82,6 +198,13 @@ fn active_app() -> Option<String> {
     platform::active_app_name()
 }
 
+/// The front window's title, which is only asked for when the window-titles rung
+/// is switched on. `None` means the platform cannot answer.
+#[tauri::command]
+fn active_title() -> Option<String> {
+    platform::active_window_title()
+}
+
 #[tauri::command]
 fn quit_app(app: tauri::AppHandle) {
     app.exit(0);
@@ -99,6 +222,7 @@ mod platform {
     unsafe extern "system" {
         fn GetForegroundWindow() -> *mut c_void;
         fn GetWindowThreadProcessId(window: *mut c_void, process_id: *mut u32) -> u32;
+        fn GetWindowTextW(window: *mut c_void, buffer: *mut u16, size: i32) -> i32;
     }
 
     #[link(name = "kernel32")]
@@ -142,6 +266,27 @@ mod platform {
         }
     }
 
+    pub fn active_window_title() -> Option<String> {
+        unsafe {
+            let window = GetForegroundWindow();
+            if window.is_null() {
+                return None;
+            }
+            let mut buffer = [0u16; MAX_PATH_UNITS];
+            let length = GetWindowTextW(window, buffer.as_mut_ptr(), buffer.len() as i32);
+            if length <= 0 {
+                return None;
+            }
+            let title = String::from_utf16_lossy(&buffer[..length as usize]);
+            let trimmed = title.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed.to_string())
+            }
+        }
+    }
+
     /// `C:\…\Code.exe` is `code`. The file stem is the app; nothing else of the
     /// path is kept.
     fn app_name(path: &str) -> Option<String> {
@@ -159,6 +304,11 @@ mod platform {
     pub fn active_app_name() -> Option<String> {
         None
     }
+
+    /// Nor a title, which would only be a guess at the window in front.
+    pub fn active_window_title() -> Option<String> {
+        None
+    }
 }
 
 pub fn run() {
@@ -172,6 +322,10 @@ pub fn run() {
             save_settings,
             open_settings,
             active_app,
+            active_title,
+            record_observation,
+            load_observations,
+            forget_observations,
             quit_app
         ])
         .run(tauri::generate_context!())

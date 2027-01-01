@@ -24,7 +24,7 @@ To build the frontend only, run `npm run build`. To create a desktop bundle, run
 - **Drag** the wisp anywhere on screen.
 - **Click** him, without dragging, for a poke.
 - **Right-click** for the quick path: Settings…, how lively he is (Calm or Lively), the colourways (red, orange, yellow, green, blue, purple, pink), his size (Small, Medium, Large), whether he starts with your computer, and Quit. In a plain browser there is no native menu, so the browser's own menu is left alone.
-- **Settings…** opens a normal window with the same choices plus the things that need more room: the three bubble styles, the theme, and a live preview of the character with a sample bubble. Every change applies immediately, without a restart.
+- **Settings…** opens a normal window with the same choices plus the things that need more room: the three bubble styles, the theme, and a live preview of the character with a sample bubble. Every change applies immediately, without a restart. Its second tab, **What Wisp knows**, is the record of what he has noticed and the switches that decide how much he may notice.
 - **First run** asks one question, in cards: Lively or Calm. The window grows for the question and shrinks back to his size afterwards.
 - The chosen colour, personality, size, bubble style and theme are remembered between launches, and so is the spot you dragged him to.
 
@@ -68,6 +68,14 @@ A second Tauri window, with normal window chrome, opened from the right-click me
 
 The preview is the character itself, in the chosen colourway, with a sample bubble in the chosen style, so a choice is visible before the window is closed. The settings window and the pet talk over one Tauri event: a change in either one reaches the other immediately, and neither writes a change the other has to undo.
 
+## What he remembers
+
+Two facts and no more: when, and the app that was in front. A change is written to `observations.jsonl` in the app's own data directory, pruned to thirty days, and never sent anywhere, because the app still has no network code at all.
+
+The **What Wisp knows** tab shows it back: the hours he has seen you working, the apps you live in with the time spent in each, and how much is being kept. Two switches sit next to it. **Window titles** is off by default and adds the title bar's text to the record when it changes apps. **What is in your files** is the deeper rung, off by default, and there is nothing behind it yet. **Forget everything** deletes the file, in two presses so a stray click cannot do it.
+
+He uses it for small things, and only small things: if you were working within the last ten minutes he says nothing when he opens, and otherwise he greets you with the app he last saw you in ("Back to Code."). No model reads the file, and nothing he does with it interrupts what you are doing.
+
 ## Comforts
 
 - **He opens where you left him.** The window's spot is saved a moment after every drag and put back on the next launch. A spot that no longer exists, such as one on a monitor you have unplugged, is ignored and he starts centred instead.
@@ -87,6 +95,7 @@ In `npm run dev` in a plain browser the cursor is only visible while the pointer
 - `src/picker.ts` is the first-run question.
 - `src/focus.ts` asks which app is in front, and stays quiet where that cannot be read.
 - `src/edges.ts` walks his window along the screen edge he is sitting on, and stops when he runs out of edge.
+- `src/memory.ts` is what he notices and what it adds up to: the record, the arithmetic behind the hours strip and the apps list, and forgetting it.
 - `src/gaze.ts` is where the cursor is, from the window API or from pointer events in a browser.
 - `src/colours.ts` holds the seven palettes, sampled from the mascot art.
 - `src/personality.ts` holds Calm and Lively.
@@ -94,7 +103,7 @@ In `npm run dev` in a plain browser the cursor is only visible while the pointer
 - `src/placement.ts` saves and restores where the window sits, and resizes it around its middle.
 - `src/startup.ts` reads and writes the operating system's start-at-login entry.
 - `src/settings.ts` is the only place settings are read or written.
-- `src-tauri/src/lib.rs` stores colour, personality, size, bubble style, theme, whether the first-run question has been answered, and the window position as `settings.json` in the platform app-data directory (`%APPDATA%\com.pagefound.wisp` on Windows), opens the settings window, reads the foreground app's process name on Windows, and registers the autostart plugin.
+- `src-tauri/src/lib.rs` stores colour, personality, size, bubble style, theme, whether the first-run question has been answered, the two consent switches and the window position as `settings.json` in the platform app-data directory (`%APPDATA%\com.pagefound.wisp` on Windows), keeps the thirty days of observations in `observations.jsonl` beside it, opens the settings window, reads the foreground app's process name and title on Windows, and registers the autostart plugin.
 
 ## License
 
