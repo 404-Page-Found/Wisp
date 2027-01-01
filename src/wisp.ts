@@ -25,6 +25,8 @@ export interface Wisp {
   setPersonality(personality: Personality): void;
   /** A still left click on the character. */
   poke(): void;
+  /** The app Page is working in changed, and he noticed. */
+  reactToFocus(): void;
   dispose(): void;
 }
 
@@ -47,6 +49,18 @@ const STROLL_DISTANCE_PX: readonly [number, number] = [9, 18];
 const STROLL_MS = 1150;
 /** How far he may wander from the middle, in CSS pixels. */
 const STROLL_LIMIT_PX = 18;
+
+/**
+ * Walking into the window's edge: how often, how far, and how long he leans
+ * there. The window is his whole world, so the edge is the window's own side
+ * rather than a screen edge, and he presses into it rather than moving it.
+ */
+const EDGE_INTERVAL_MS: readonly [number, number] = [38000, 82000];
+const EDGE_PX = 10;
+const EDGE_HOLD_MS = 760;
+
+/** How long his eyes stay on a new app before drifting back. */
+const FOCUS_LOOK_HOLD_MS = 1200;
 
 const SPIN_MS = 760;
 const EXCITED_MS = 1150;
@@ -97,7 +111,7 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
 
   if (!reduced) startLife();
 
-  return { setColour, setReducedMotion, setPersonality, poke, dispose };
+  return { setColour, setReducedMotion, setPersonality, poke, reactToFocus, dispose };
 
   function setColour(colour: ColourId, celebrate = false): void {
     const palette = paletteFor(colour);
@@ -150,6 +164,7 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
     scheduleGlance();
     scheduleHop();
     scheduleStroll();
+    scheduleEdgeWalk();
     scheduleLookAway();
     gaze = createGaze();
     watchGaze();
@@ -383,6 +398,77 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
     wait(() => {
       if (restless()) walkTo(0);
     }, between(STROLL_HOLD_MS));
+  }
+
+  /**
+   * The app Page is working in changed. He hops, swings his eyes over and lets
+   * the embers flare, which is the same shape as the poke but quieter, because
+   * switching apps happens far more often than a poke does. Calm gets the glance
+   * and nothing else.
+   */
+  function reactToFocus(): void {
+    lastContactAt = Date.now();
+    setDrowsy(false);
+    if (reduced) return;
+    if (personality === 'calm') {
+      lookAside();
+      return;
+    }
+    // Never in the middle of something else: a stroll or a spin is already a
+    // reaction, and stacking two reads as a glitch rather than as attention.
+    if (!restless()) return;
+    hop();
+    flare();
+    lookAside();
+  }
+
+  /** Eyes swing to one side, then back to whatever they were watching. */
+  function lookAside(): void {
+    const x = Math.random() < 0.5 ? -LOOK_X_MAX : LOOK_X_MAX;
+    setLook(x, -0.8);
+    wait(() => {
+      if (!drowsy) centreLook();
+    }, FOCUS_LOOK_HOLD_MS);
+  }
+
+  function scheduleEdgeWalk(): void {
+    if (reduced) return;
+    wait(() => {
+      if (restless() && stroll === 0) edgeWalk();
+      scheduleEdgeWalk();
+    }, between(EDGE_INTERVAL_MS));
+  }
+
+  /** Walk until he is pressed against the window's edge, then wander back. */
+  function edgeWalk(): void {
+    const direction = Math.random() < 0.5 ? -1 : 1;
+    walkTo(direction * EDGE_PX);
+    wait(() => {
+      bump(direction);
+      wait(() => {
+        if (restless()) walkTo(0);
+      }, EDGE_HOLD_MS);
+    }, STROLL_MS + 60);
+  }
+
+  /**
+   * Squash against the edge he walked into, and spring back. The flattening is
+   * anchored on the pressed side, so he leans on the glass instead of shrinking
+   * away from it.
+   */
+  function bump(direction: number): void {
+    if (!holder) return;
+    const origin = direction < 0 ? '100% 50%' : '0% 50%';
+    startMovement(
+      holder,
+      [
+        { transform: 'scale(1, 1)', transformOrigin: origin },
+        { transform: 'scale(0.9, 1.07)', transformOrigin: origin, offset: 0.35 },
+        { transform: 'scale(1.04, 0.96)', transformOrigin: origin, offset: 0.7 },
+        { transform: 'scale(1, 1)', transformOrigin: origin },
+      ],
+      { duration: 440, easing: 'ease-out' },
+    );
   }
 
   function spin(): void {

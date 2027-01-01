@@ -1,12 +1,20 @@
+import './character.css';
+import './bubble.css';
 import './styles.css';
 
 import { invoke, isTauri } from '@tauri-apps/api/core';
+import { emit, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { createBubble } from './bubble';
+import { characterSvg } from './character';
+import { watchActiveApp } from './focus';
 import { createWispMenu, type WispMenu } from './menu';
+import { createPicker } from './picker';
 import { restorePlacement, resizeKeepingCentre, trackPlacement } from './placement';
 import { loadSettings, saveSettings, type Settings } from './settings';
 import { DEFAULT_SIZE, sizePx } from './size';
 import { setStartsAtLogin, startsAtLogin } from './startup';
+import { createTheme } from './theme';
 import type { ColourId } from './colours';
 import type { Personality } from './personality';
 import type { WispSize } from './size';
@@ -17,6 +25,24 @@ const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
 /** How far a press has to travel before it is a drag rather than a poke. */
 const DRAG_THRESHOLD_PX = 4;
 
+/** The room the first-run question needs. His own square is 240. */
+const PICKER_WIDTH = 420;
+const PICKER_HEIGHT = 360;
+
+/** Long enough that the window is settled before he says anything. */
+const GREETING_DELAY_MS = 1500;
+
+/** A line he might say when poked, so the bubble is not only a launch thing. */
+const POKE_LINES: readonly string[] = [
+  'Hey.',
+  'That tickles.',
+  'Still here.',
+  'Oh, hello.',
+];
+
+/** How the pet and the settings window tell each other about a change. */
+const SETTINGS_EVENT = 'wisp:settings';
+
 void boot().catch((error: unknown) => {
   // Never leave an invisible always-on-top window behind: show the wisp in the
   // default colour even if something went wrong while starting up.
@@ -25,30 +51,41 @@ void boot().catch((error: unknown) => {
 });
 
 async function boot(): Promise<void> {
+  const holder = document.getElementById('wisp-holder');
+  // The drawing is injected rather than written into the page, so the pet, the
+  // picker and the settings preview are one character rather than three copies.
+  holder?.insertAdjacentHTML('beforeend', characterSvg());
+
   let settings: Settings = await loadSettings();
+  const theme = createTheme(settings.theme);
+
+  const bubbleRoot = must('bubble');
+  const bubbleText = must('bubble-text');
+  const bubble = createBubble(bubbleRoot, bubbleText, settings.bubble);
 
   const wisp = createWisp(document.documentElement, {
     reducedMotion: motionPreference.matches,
     personality: settings.personality,
   });
 
+  // Before the question, so the cards are drawn in the colour Page already has.
+  wisp.setColour(settings.colour);
+
   // Everything about where he sits happens before the first frame shows, so he
   // never appears in the middle of the screen and then jumps to his spot. The
   // resize centres the window, so the saved spot is restored afterwards rather
   // than taken from the resize.
-  if (isTauri()) {
-    try {
-      if (settings.size !== DEFAULT_SIZE) {
-        await resizeKeepingCentre(sizePx(settings.size));
-      }
-      await restorePlacement(settings.position, sizePx(settings.size));
-    } catch (error) {
-      console.error('Wisp could not put himself back where he was left', error);
-    }
+  if (!settings.pickerSeen) {
+    const personality = await askPersonality();
+    settings = { ...settings, personality, pickerSeen: true };
+    wisp.setPersonality(personality);
+    await save(settings);
   }
+  if (isTauri()) await placeWindow();
 
-  wisp.setColour(settings.colour);
   document.body.classList.add('is-ready');
+
+  window.setTimeout(() => bubble.say(greeting()), GREETING_DELAY_MS);
 
   // Declared before any handler that reads it: the handlers below are
   // registered first and the menu is built later, so a right-click in between
@@ -88,6 +125,7 @@ async function boot(): Promise<void> {
     if (!pressed || event.button !== 0) return;
     pressed = null;
     wisp.poke();
+    if (Math.random() < 0.3) bubble.say(POKE_LINES[Math.floor(Math.random() * POKE_LINES.length)]);
   });
   document.addEventListener('pointercancel', () => {
     pressed = null;
@@ -105,21 +143,84 @@ async function boot(): Promise<void> {
     }
   }
 
+  // The app Page is working in, which is the app only: no titles, no file names.
+  // Where it cannot be read, nothing happens at all.
+  const focus = watchActiveApp(() => wisp.reactToFocus());
+  window.addEventListener('pagehide', () => focus.dispose(), { once: true });
+
+  if (isTauri()) {
+    await listen<Settings>(SETTINGS_EVENT, (event) => void applyIncoming(event.payload));
+  }
+
   try {
     menu = await createWispMenu({
       onColour: (next) => void applyColour(next),
       onPersonality: (next) => void applyPersonality(next),
       onSize: (next) => void applySize(next),
       onToggleStartup: () => void toggleStartup(),
+      onOpenSettings: () => void openSettings(),
       onQuit: () => void quit(),
     });
   } catch (error) {
     console.error('Wisp could not build its menu', error);
   }
 
+  async function placeWindow(): Promise<void> {
+    try {
+      if (settings.size !== DEFAULT_SIZE) {
+        await resizeKeepingCentre(sizePx(settings.size));
+      }
+      await restorePlacement(settings.position, sizePx(settings.size));
+    } catch (error) {
+      console.error('Wisp could not put himself back where he was left', error);
+    }
+  }
+
+  /**
+   * The first-run question. The window grows for it, since two readable cards do
+   * not fit in the square he lives in, and shrinks back to his size afterwards.
+   */
+  async function askPersonality(): Promise<Personality> {
+    document.body.classList.add('is-picking');
+    if (isTauri()) {
+      try {
+        await resizeKeepingCentre(PICKER_WIDTH, PICKER_HEIGHT);
+      } catch (error) {
+        console.error('Wisp could not make room for his question', error);
+      }
+    }
+
+    let answer: (personality: Personality) => void = () => {};
+    const chosen = new Promise<Personality>((resolve) => {
+      answer = resolve;
+    });
+    const picker = createPicker(must('picker'), must('picker-cards'), {
+      onPick: (personality) => answer(personality),
+    });
+    picker.show();
+
+    const personality = await chosen;
+    picker.hide();
+    document.body.classList.remove('is-picking');
+    if (isTauri()) {
+      try {
+        await resizeKeepingCentre(sizePx(settings.size));
+      } catch (error) {
+        console.error('Wisp could not go back to his size', error);
+      }
+    }
+    return personality;
+  }
+
   async function save(next: Settings): Promise<void> {
     settings = next;
     await saveSettings(next);
+  }
+
+  /** Tell an open settings window what the menu just changed. */
+  async function announce(): Promise<void> {
+    if (!isTauri()) return;
+    await emit(SETTINGS_EVENT, settings);
   }
 
   async function openMenu(): Promise<void> {
@@ -136,16 +237,27 @@ async function boot(): Promise<void> {
     }
   }
 
+  async function openSettings(): Promise<void> {
+    if (!isTauri()) return;
+    try {
+      await invoke('open_settings');
+    } catch (error) {
+      console.error('Wisp could not open his settings', error);
+    }
+  }
+
   async function applyColour(next: ColourId): Promise<void> {
     if (next === settings.colour) return;
     wisp.setColour(next, true);
     await save({ ...settings, colour: next });
+    await announce();
   }
 
   async function applyPersonality(next: Personality): Promise<void> {
     if (next === settings.personality) return;
     wisp.setPersonality(next);
     await save({ ...settings, personality: next });
+    await announce();
   }
 
   async function applySize(next: WispSize): Promise<void> {
@@ -162,6 +274,29 @@ async function boot(): Promise<void> {
       }
     }
     await save({ ...settings, size: next, position });
+    await announce();
+  }
+
+  /**
+   * A change made in the settings window, which has already saved it. Applied
+   * here without announcing it back, so the two windows cannot talk in circles.
+   */
+  async function applyIncoming(next: Settings): Promise<void> {
+    const previous = settings;
+    settings = next;
+    theme.set(next.theme);
+    bubble.setStyle(next.bubble);
+    if (next.personality !== previous.personality) wisp.setPersonality(next.personality);
+    if (next.colour !== previous.colour) wisp.setColour(next.colour);
+    if (next.size !== previous.size) {
+      try {
+        const position = await resizeKeepingCentre(sizePx(next.size));
+        if (position) settings = { ...settings, position };
+      } catch (error) {
+        console.error('Wisp could not change size', error);
+      }
+      await saveSettings(settings);
+    }
   }
 
   async function toggleStartup(): Promise<void> {
@@ -179,4 +314,19 @@ async function boot(): Promise<void> {
     }
     window.close();
   }
+}
+
+/** A short hello, chosen from the clock. Nothing else is known yet. */
+function greeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 5) return 'Still up?';
+  if (hour < 12) return 'Morning.';
+  if (hour < 18) return 'Afternoon.';
+  return 'Evening.';
+}
+
+function must(id: string): HTMLElement {
+  const element = document.getElementById(id);
+  if (!element) throw new Error(`Wisp's page is missing #${id}`);
+  return element;
 }

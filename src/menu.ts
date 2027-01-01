@@ -1,7 +1,12 @@
 /**
- * Wisp's right-click menu: how lively he is, the seven colourways, how big he
- * is, whether he opens when Page signs in, and Quit. Native menus come from
- * Tauri's core menu API, so they can extend past the small window.
+ * Wisp's right-click menu: the quick path. How lively he is, the seven
+ * colourways, how big he is, whether he opens when Page signs in, the settings
+ * window for everything else, and Quit. Native menus come from Tauri's core menu
+ * API, so they can extend past the small window.
+ *
+ * Nothing moved out of here when the settings window arrived: the entries that
+ * were one gesture away stay one gesture away, and the window is for the things
+ * that need more room than a popup has.
  */
 import { CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu } from '@tauri-apps/api/menu';
 import { COLOURWAYS, type ColourId } from './colours';
@@ -13,6 +18,7 @@ export interface WispMenuOptions {
   readonly onPersonality: (personality: Personality) => void;
   readonly onSize: (size: WispSize) => void;
   readonly onToggleStartup: () => void;
+  readonly onOpenSettings: () => void;
   readonly onQuit: () => void;
 }
 
@@ -66,6 +72,13 @@ export async function createWispMenu(options: WispMenuOptions): Promise<WispMenu
     })),
   );
 
+  const settingsItem = await MenuItem.new({
+    id: 'settings',
+    text: 'Settings\u2026',
+    action: () => options.onOpenSettings(),
+  });
+
+  const belowSettings = await PredefinedMenuItem.new({ item: 'Separator' });
   const aboveColours = await PredefinedMenuItem.new({ item: 'Separator' });
   const aboveSizes = await PredefinedMenuItem.new({ item: 'Separator' });
   const aboveQuit = await PredefinedMenuItem.new({ item: 'Separator' });
@@ -93,6 +106,8 @@ export async function createWispMenu(options: WispMenuOptions): Promise<WispMenu
 
   const menu = await Menu.new({
     items: [
+      settingsItem,
+      belowSettings,
       ...personalities.map((entry) => entry.item),
       aboveColours,
       ...colours.map((entry) => entry.item),

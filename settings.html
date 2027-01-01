@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Wisp Settings</title>
+    <script type="module" src="/src/settings-window.ts" defer></script>
+  </head>
+  <body>
+    <main class="settings">
+      <div class="column">
+        <section class="field">
+          <div class="field__head">
+            <h2 class="field__title">Colour</h2>
+            <span class="field__value" id="colour-label"></span>
+          </div>
+          <div class="swatches" id="colour-swatches"></div>
+        </section>
+
+        <section class="field">
+          <h2 class="field__title">Size</h2>
+          <div class="segmented" id="size-options"></div>
+        </section>
+
+        <section class="field">
+          <h2 class="field__title">Bubble</h2>
+          <div class="bubble-cards" id="bubble-cards"></div>
+        </section>
+
+        <section class="field">
+          <h2 class="field__title">Theme</h2>
+          <div class="segmented" id="theme-options"></div>
+        </section>
+
+        <section class="field field--last">
+          <h2 class="field__title">Startup</h2>
+          <div class="row">
+            <span class="row__label">Start at login</span>
+            <button
+              class="toggle"
+              id="startup-toggle"
+              type="button"
+              role="switch"
+              aria-checked="false"
+              aria-label="Start at login"
+            >
+              <i aria-hidden="true"></i>
+            </button>
+          </div>
+        </section>
+      </div>
+
+      <div class="column column--side">
+        <section class="field">
+          <h2 class="field__title">Personality</h2>
+          <div class="personalities" id="personality-cards"></div>
+        </section>
+
+        <section class="field field--last">
+          <h2 class="field__title">Preview</h2>
+          <div class="preview" id="preview">
+            <div class="bubble bubble--cream bubble--static" id="preview-bubble">
+              <div class="bubble__body">
+                <span class="bubble__text" id="preview-text"></span>
+                <i class="bubble__tail" aria-hidden="true"></i>
+                <i class="bubble__dot bubble__dot--near" aria-hidden="true"></i>
+                <i class="bubble__dot bubble__dot--far" aria-hidden="true"></i>
+              </div>
+            </div>
+            <div class="preview__pet" id="preview-pet"></div>
+          </div>
+        </section>
+
+        <footer class="foot">
+          <span class="foot__version" id="version">Wisp</span>
+          <button class="button" id="quit" type="button">Quit Wisp</button>
+        </footer>
+      </div>
+    </main>
+  </body>
+</html>
