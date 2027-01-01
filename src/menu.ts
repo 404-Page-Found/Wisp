@@ -12,6 +12,7 @@ import { CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu } from '@tau
 import { COLOURWAYS, type ColourId } from './colours';
 import { PERSONALITIES, type Personality } from './personality';
 import { SIZE_OPTIONS, type WispSize } from './size';
+import { ACTION_ITEMS } from './actions';
 import { DURATIONS } from './tasks';
 
 export interface WispMenuOptions {
@@ -19,6 +20,7 @@ export interface WispMenuOptions {
   readonly onPersonality: (personality: Personality) => void;
   readonly onSize: (size: WispSize) => void;
   readonly onTimer: (minutes: number) => void;
+  readonly onAction: (action: string) => void;
   readonly onToggleStartup: () => void;
   readonly onOpenSettings: () => void;
   readonly onQuit: () => void;
@@ -99,6 +101,25 @@ export async function createWispMenu(options: WispMenuOptions): Promise<WispMenu
     items: timers,
   });
 
+  // The catalogue is the same list the settings window draws, so the menu can
+  // never offer something the page has switched off without saying so: an action
+  // that is off is refused in the bubble rather than silently doing nothing.
+  const actions = await Promise.all(
+    ACTION_ITEMS.map(async (item) =>
+      MenuItem.new({
+        id: `do:${item.id}`,
+        text: item.label,
+        action: () => options.onAction(item.id),
+      }),
+    ),
+  );
+
+  const doMenu = await Submenu.new({
+    id: 'do',
+    text: 'Do something',
+    items: actions,
+  });
+
   const belowSettings = await PredefinedMenuItem.new({ item: 'Separator' });
   const aboveColours = await PredefinedMenuItem.new({ item: 'Separator' });
   const aboveSizes = await PredefinedMenuItem.new({ item: 'Separator' });
@@ -130,6 +151,7 @@ export async function createWispMenu(options: WispMenuOptions): Promise<WispMenu
       settingsItem,
       belowSettings,
       remindMenu,
+      doMenu,
       aboveColours,
       ...personalities.map((entry) => entry.item),
       ...colours.map((entry) => entry.item),

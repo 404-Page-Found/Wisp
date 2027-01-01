@@ -90,6 +90,19 @@ Three kinds of small thing, kept in `tasks.json` beside the settings file, so th
 
 Every kind lands with its own face: a reminder is happy, a timer finishing is surprised, a changed file is curious. The **Reminders** tab lists what is running with a cancel on each row, and adds the two kinds that need typing: a reminder with your own words, and a path to watch.
 
+## What he can do
+
+A small, fixed catalogue of things he can do for Page, off until switched on in the **What he can do** tab. Every one is an operation the operating system already has, named in advance: nothing takes a coordinate, reads the screen or decides anything.
+
+- **Open an app, a file or a folder.** The path Page types. He opens exactly that and does not go looking.
+- **Play and pause.** The media key your keyboard sends, so it plays whatever is playing.
+- **Volume up, down and mute.** The system volume keys, one step at a time.
+- **A screenshot**, saved to Pictures and never sent anywhere. This one he asks about first: he says what he is about to do and waits to be clicked, and anything that is not a click - Esc, twenty seconds, a second question - is a no.
+
+The catalogue is in the right-click menu too, under **Do something**. An action switched off is refused in his bubble rather than silently doing nothing. While he does one he looks different (the crest flattens, the embers come up bright), so it is never ambiguous that he is driving, and a click on him or Esc stops him at once.
+
+Everything he does is written to `actions.jsonl` beside the other records, pruned to thirty days, and shown under **What he has done** on the What Wisp knows page. The deny list is absolute: password managers, banking, terminal or shell, system settings and his own vault. The always-ask list is passwords, card numbers, paying, deleting, sending, installing and security settings; none of those is wired up yet, and when they are they go through the same question.
+
 ## Comforts
 
 - **He opens where you left him.** The window's spot is saved a moment after every drag and put back on the next launch. A spot that no longer exists, such as one on a monitor you have unplugged, is ignored and he starts centred instead.
@@ -111,6 +124,7 @@ In `npm run dev` in a plain browser the cursor is only visible while the pointer
 - `src/edges.ts` moves his window: a short stroll in any direction, and the walk along the screen edge he is sitting on.
 - `src/memory.ts` is what he notices and what it adds up to: the record, the arithmetic behind the hours strip and the apps list, and forgetting it.
 - `src/tasks.ts` is what he is holding: reminders, timers, the watches, and the arithmetic behind "in 12 min".
+- `src/actions.ts` is the catalogue of things he can do, the record of what he has done, and the rule for which switch governs which action.
 - `src/gaze.ts` is where the cursor is, from the window API or from pointer events in a browser.
 - `src/colours.ts` holds the seven palettes, sampled from the mascot art.
 - `src/personality.ts` holds Calm and Lively.

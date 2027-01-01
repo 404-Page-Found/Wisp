@@ -5,6 +5,7 @@ import './styles.css';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { ACTION_ITEMS, mayDo, performAction, recordAction } from './actions';
 import { createBubble } from './bubble';
 import { characterSvg } from './character';
 import { cancelEdgeWalk, walkAcross, walkAlongEdge } from './edges';
@@ -79,6 +80,12 @@ const SETTINGS_EVENT = 'wisp:settings';
 
 /** How the two windows tell each other that what he is holding has changed. */
 const TASKS_EVENT = 'wisp:tasks';
+
+/** How the settings window asks him to say something, since the voice is his. */
+const SAY_EVENT = 'wisp:say';
+
+/** How long he waits to be clicked before an asked-first action lapses. */
+const CONSENT_MS = 20_000;
 
 void boot().catch((error: unknown) => {
   // Never leave an invisible always-on-top window behind: show the wisp in the
@@ -207,6 +214,12 @@ async function boot(): Promise<void> {
   document.addEventListener('pointerup', (event) => {
     if (!pressed || event.button !== 0) return;
     pressed = null;
+    // A click while he is asking is the yes, and does not also poke him.
+    if (consent !== null) {
+      consent(true);
+      bubble.hide();
+      return;
+    }
     // A click on him is also how a reminder is put away: the bubble waits for
     // Page, and this is him saying he has read it.
     bubble.hide();
@@ -218,6 +231,14 @@ async function boot(): Promise<void> {
   });
   document.addEventListener('pointercancel', () => {
     pressed = null;
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    if (consent !== null) {
+      consent(false);
+      bubble.hide();
+    }
   });
 
   document.addEventListener('dragstart', (event) => event.preventDefault());
@@ -248,6 +269,7 @@ async function boot(): Promise<void> {
   if (isTauri()) {
     try {
       await listen<Settings>(SETTINGS_EVENT, (event) => void applyIncoming(event.payload));
+      await listen<string>(SAY_EVENT, (event) => void speak(event.payload, 'happy'));
     } catch (error) {
       console.error('Wisp could not listen for a change from the settings window', error);
     }
@@ -343,6 +365,58 @@ async function boot(): Promise<void> {
       minutes === 60 ? 'The hour starts now.' : `${minutes} minutes, starting now.`,
       'happy',
     );
+  }
+
+  /**
+   * An action from the menu. The catalogue is fixed and each one is a named
+   * operation, so the only judgement here is whether Page has allowed it and
+   * whether it is one he asks about first.
+   */
+  async function runAction(id: string): Promise<void> {
+    const item = ACTION_ITEMS.find((entry) => entry.id === id);
+    if (!item) return;
+    if (!mayDo(settings, item.setting)) {
+      void speak('That one is switched off in my settings.', 'sleepy');
+      return;
+    }
+    if (item.asksFirst && !(await askFirst(item.label.replace('\u2026', '')))) {
+      void speak('Left it.', 'sleepy');
+      return;
+    }
+    wisp.setDriving(true);
+    try {
+      const said = await performAction(id);
+      await recordAction(id, said);
+      void speak(said, 'happy');
+    } catch (error) {
+      const reason = describe(error);
+      await recordAction(id, `failed: ${reason}`);
+      void speak(`That did not work. ${reason}`, 'sleepy');
+    } finally {
+      // Long enough to be seen even when the action itself is instant.
+      window.setTimeout(() => wisp.setDriving(false), 1200);
+    }
+  }
+
+  /**
+   * Ask, and take a click on him as yes. Anything else - Esc, the timeout, a
+   * second question - is a no, because consent that is assumed is not consent.
+   */
+  let consent: ((yes: boolean) => void) | null = null;
+
+  async function askFirst(what: string): Promise<boolean> {
+    consent?.(false);
+    const answer = new Promise<boolean>((resolve) => {
+      consent = (yes) => {
+        consent = null;
+        resolve(yes);
+      };
+    });
+    void speak(`${what}? Click me.`, 'curious');
+    const lapse = window.setTimeout(() => consent?.(false), CONSENT_MS);
+    const yes = await answer;
+    window.clearTimeout(lapse);
+    return yes;
   }
 
   /** Tell an open settings window what is running now. */
@@ -517,6 +591,7 @@ async function boot(): Promise<void> {
         onPersonality: (next) => void applyPersonality(next),
         onSize: (next) => void applySize(next),
         onTimer: (minutes) => void addTimer(minutes),
+      onAction: (action) => void runAction(action),
         onToggleStartup: () => void toggleStartup(),
         onOpenSettings: () => void openSettings(),
         onQuit: () => void quit(),

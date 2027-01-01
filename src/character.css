@@ -60,6 +60,18 @@ body.is-ready .wisp-holder { opacity: 1; }
 
 .wisp-holder.is-excited .wisp-glow { opacity: 0.55; }
 
+/* While he is doing something for Page: the crest flattens like a held breath
+   and the embers come up bright, so "he is driving" is visible at a glance. */
+.wisp-holder.is-driving .wisp__crest { transform: rotate(0deg) scaleY(0.55); }
+
+.wisp-holder.is-driving .wisp-glow { opacity: 0.5; }
+
+.wisp-holder.is-driving .wisp__embers { opacity: 1; }
+
+.wisp-holder.is-driving .ember {
+  filter: brightness(1.5) drop-shadow(0 0 4px var(--wisp-ember));
+}
+
 .wisp {
   grid-area: 1 / 1;
   width: 100%;
