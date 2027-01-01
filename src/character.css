@@ -95,6 +95,60 @@ body.is-ready .wisp-holder { opacity: 1; }
   transition: stroke 280ms ease;
 }
 
+/*
+ * The mouths. One is visible at a time, chosen by the expression on the holder,
+ * so a line and the face that says it always change together.
+ */
+.wisp__grin,
+.wisp__flat {
+  fill: none;
+  stroke: var(--wisp-ink);
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  transition: stroke 280ms ease, opacity 160ms ease;
+}
+
+.wisp__round {
+  fill: var(--wisp-ink);
+  stroke: none;
+  transition: fill 280ms ease, opacity 160ms ease;
+}
+
+.wisp__grin,
+.wisp__flat,
+.wisp__round { opacity: 0; }
+
+/* The crest is the only part of him that can tilt without fighting an
+   animation, so it carries the head tilt. */
+.wisp__crest {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transition: transform 340ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.wisp-holder[data-expression='happy'] .wisp__smile,
+.wisp-holder[data-expression='surprised'] .wisp__smile,
+.wisp-holder[data-expression='sleepy'] .wisp__smile { opacity: 0; }
+
+.wisp-holder[data-expression='happy'] .wisp__grin { opacity: 1; }
+
+.wisp-holder[data-expression='surprised'] .wisp__round { opacity: 1; }
+
+.wisp-holder[data-expression='sleepy'] .wisp__flat { opacity: 1; }
+
+/* Wide eyes read as surprise, a fuller pupil as delight. */
+.wisp-holder[data-expression='happy'] .wisp__pupil { --pupil-scale: 1.12; }
+
+.wisp-holder[data-expression='surprised'] .wisp__pupil { --pupil-scale: 0.84; }
+
+.wisp-holder[data-expression='curious'] .wisp__crest { transform: rotate(-9deg); }
+
+/* Sleepy borrows the shut-eye he already has, and goes flat about it. */
+.wisp-holder[data-expression='sleepy'] .wisp__sclera,
+.wisp-holder[data-expression='sleepy'] .wisp__pupil { opacity: 0; }
+
+.wisp-holder[data-expression='sleepy'] .wisp__drowsy-lid { opacity: 1; }
+
 .wisp__sclera,
 .wisp__pupil,
 .wisp__lid {
@@ -164,9 +218,14 @@ body.is-ready .wisp-holder { opacity: 1; }
 .wisp-holder.is-drowsy .wisp__zzz text { opacity: 0.45; }
 
 .wisp__pupil {
-  transform: translate(var(--look-x, 0px), var(--look-y, 0px));
+  transform: translate(var(--look-x, 0px), var(--look-y, 0px)) scale(var(--pupil-scale, 1));
+  transform-box: fill-box;
+  transform-origin: center;
   transition: transform 460ms cubic-bezier(0.4, 0, 0.2, 1);
 }
+
+/* Walking: the same bob, at the pace of someone going somewhere. */
+.wisp-holder.is-walking .wisp { animation-duration: 1.35s; }
 
 .wisp__embers { transition: opacity 700ms ease; }
 
@@ -269,7 +328,11 @@ body.is-ready .wisp-holder { opacity: 1; }
   .wisp__drowsy-lid,
   .wisp__zzz text,
   .wisp-glow,
-  .wisp__embers {
+  .wisp__embers,
+  .wisp__crest,
+  .wisp__grin,
+  .wisp__flat,
+  .wisp__round {
     transition: none !important;
   }
 
