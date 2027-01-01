@@ -21,6 +21,14 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { BUBBLE_STYLES, type BubbleStyle } from './bubble';
 import { decorativeCharacterSvg } from './character';
 import { COLOURWAYS, paletteFor, type ColourId } from './colours';
+import {
+  appLabel,
+  busiestHourValue,
+  forgetObservations,
+  formatDuration,
+  loadObservations,
+  summarise,
+} from './memory';
 import { PERSONALITIES, type Personality } from './personality';
 import { loadSettings, saveSettings, type Settings } from './settings';
 import { SIZE_OPTIONS, type WispSize } from './size';
@@ -48,6 +56,17 @@ async function boot(): Promise<void> {
   const previewBubble = must('preview-bubble');
   const previewText = must('preview-text');
   const startupToggle = must('startup-toggle') as HTMLButtonElement;
+  const tabSettings = must('tab-settings');
+  const tabKnows = must('tab-knows');
+  const pageSettings = must('page-settings');
+  const pageKnows = must('page-knows');
+  const titlesToggle = must('titles-toggle');
+  const filesToggle = must('files-toggle');
+  const hoursStrip = must('hours');
+  const appsList = must('apps');
+  const busiestLabel = must('busiest');
+  const keptLabel = must('kept');
+  const forgetButton = must('forget') as HTMLButtonElement;
 
   previewPet.innerHTML = decorativeCharacterSvg();
 
@@ -72,6 +91,12 @@ async function boot(): Promise<void> {
   startupToggle.addEventListener('click', () => void toggleStartup());
   must('quit').addEventListener('click', () => void quit());
   void showVersion();
+
+  tabSettings.addEventListener('click', () => showPage('settings'));
+  tabKnows.addEventListener('click', () => showPage('knows'));
+  titlesToggle.addEventListener('click', () => void update({ windowTitles: !settings.windowTitles }));
+  filesToggle.addEventListener('click', () => void update({ fileContents: !settings.fileContents }));
+  forgetButton.addEventListener('click', () => void forgetEverything());
 
   render();
 
@@ -102,6 +127,105 @@ async function boot(): Promise<void> {
     startup = await startsAtLogin();
     theme.set(settings.theme);
     render();
+    if (!pageKnows.hidden) await renderKnowledge();
+  }
+
+  function showPage(page: 'settings' | 'knows'): void {
+    const knows = page === 'knows';
+    tabSettings.classList.toggle('is-selected', !knows);
+    tabKnows.classList.toggle('is-selected', knows);
+    tabSettings.setAttribute('aria-selected', String(!knows));
+    tabKnows.setAttribute('aria-selected', String(knows));
+    pageSettings.hidden = knows;
+    pageKnows.hidden = !knows;
+    if (knows) void renderKnowledge();
+  }
+
+  /**
+   * The visible record: what he has noticed, added up, and the two switches that
+   * decide how much he may notice. It is read fresh every time the page opens,
+   * because the answer changes while the window is closed.
+   */
+  async function renderKnowledge(): Promise<void> {
+    const observations = await loadObservations();
+    const learned = summarise(observations, Date.now());
+
+    titlesToggle.setAttribute('aria-checked', String(settings.windowTitles));
+    filesToggle.setAttribute('aria-checked', String(settings.fileContents));
+
+    busiestLabel.textContent =
+      learned.busiestFrom === null
+        ? 'nothing yet'
+        : `busiest ${clockHour(learned.busiestFrom)} - ${clockHour(learned.busiestFrom + 4)}`;
+
+    const peak = busiestHourValue(learned.hours);
+    hoursStrip.replaceChildren(
+      ...learned.hours.map((value) => {
+        const bar = document.createElement('span');
+        const busy = value > 0 && value >= peak * 0.25;
+        bar.className = busy ? 'bar bar--on' : 'bar';
+        bar.style.height = `${Math.round(4 + (peak === 0 ? 0 : (value / peak) * 46))}px`;
+        bar.title = `${clockHour(learned.hours.indexOf(value))} · ${formatDuration(value)}`;
+        return bar;
+      }),
+    );
+
+    if (learned.apps.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'note';
+      empty.textContent = 'Nothing yet. He starts from today.';
+      appsList.replaceChildren(empty);
+    } else {
+      appsList.replaceChildren(
+        ...learned.apps.map((entry) => {
+          const row = document.createElement('div');
+          row.className = 'learn__row';
+          const name = document.createElement('span');
+          name.className = 'learn__app';
+          name.textContent = appLabel(entry.app);
+          const time = document.createElement('span');
+          time.className = 'learn__time';
+          time.textContent = formatDuration(entry.ms);
+          row.append(name, time);
+          return row;
+        }),
+      );
+    }
+
+    keptLabel.textContent =
+      observations.length === 0
+        ? 'Kept for 30 days, on this computer only.'
+        : `Kept for 30 days, on this computer only. ${observations.length} changes so far.`;
+    resetForgetButton();
+  }
+
+  /**
+   * Forget everything, in two presses: the first arms the button, the second
+   * wipes the file. A confirm dialog in a window this size reads worse than the
+   * button changing what it says.
+   */
+  let forgetArmed = false;
+  let forgetTimer: number | null = null;
+
+  async function forgetEverything(): Promise<void> {
+    if (!forgetArmed) {
+      forgetArmed = true;
+      forgetButton.textContent = 'Tap again to forget';
+      if (forgetTimer !== null) window.clearTimeout(forgetTimer);
+      forgetTimer = window.setTimeout(resetForgetButton, 5000);
+      return;
+    }
+    await forgetObservations();
+    await renderKnowledge();
+  }
+
+  function resetForgetButton(): void {
+    forgetArmed = false;
+    if (forgetTimer !== null) {
+      window.clearTimeout(forgetTimer);
+      forgetTimer = null;
+    }
+    forgetButton.textContent = 'Forget everything';
   }
 
   async function update(patch: Partial<Settings>): Promise<void> {
@@ -118,6 +242,8 @@ async function boot(): Promise<void> {
     if (startup === null) return;
     startup = await setStartsAtLogin(!startup);
     renderStartup();
+    titlesToggle.setAttribute('aria-checked', String(settings.windowTitles));
+    filesToggle.setAttribute('aria-checked', String(settings.fileContents));
   }
 
   async function showVersion(): Promise<void> {
@@ -158,6 +284,8 @@ async function boot(): Promise<void> {
       host.style.setProperty('--wisp-ink', palette.ink);
     }
     renderStartup();
+    titlesToggle.setAttribute('aria-checked', String(settings.windowTitles));
+    filesToggle.setAttribute('aria-checked', String(settings.fileContents));
   }
 
   function renderStartup(): void {
@@ -285,4 +413,12 @@ function buildPersonalityCards(
       card.setAttribute('aria-pressed', String(on));
     });
   };
+}
+
+/** `9am`, `12pm`: an hour the way it is said out loud. */
+function clockHour(hour: number): string {
+  const wrapped = ((hour % 24) + 24) % 24;
+  const suffix = wrapped < 12 ? 'am' : 'pm';
+  const twelve = wrapped % 12 === 0 ? 12 : wrapped % 12;
+  return `${twelve}${suffix}`;
 }

@@ -7,75 +7,201 @@
     <script type="module" src="/src/settings-window.ts" defer></script>
   </head>
   <body>
-    <main class="settings">
-      <div class="column">
-        <section class="field">
-          <div class="field__head">
-            <h2 class="field__title">Colour</h2>
-            <span class="field__value" id="colour-label"></span>
-          </div>
-          <div class="swatches" id="colour-swatches"></div>
-        </section>
+    <div class="app">
+      <nav class="tabs" role="tablist" aria-label="Wisp settings">
+        <button
+          class="tab is-selected"
+          id="tab-settings"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          aria-controls="page-settings"
+        >
+          Settings
+        </button>
+        <button
+          class="tab"
+          id="tab-knows"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="page-knows"
+        >
+          What Wisp knows
+        </button>
+      </nav>
 
-        <section class="field">
-          <h2 class="field__title">Size</h2>
-          <div class="segmented" id="size-options"></div>
-        </section>
-
-        <section class="field">
-          <h2 class="field__title">Bubble</h2>
-          <div class="bubble-cards" id="bubble-cards"></div>
-        </section>
-
-        <section class="field">
-          <h2 class="field__title">Theme</h2>
-          <div class="segmented" id="theme-options"></div>
-        </section>
-
-        <section class="field field--last">
-          <h2 class="field__title">Startup</h2>
-          <div class="row">
-            <span class="row__label">Start at login</span>
-            <button
-              class="toggle"
-              id="startup-toggle"
-              type="button"
-              role="switch"
-              aria-checked="false"
-              aria-label="Start at login"
-            >
-              <i aria-hidden="true"></i>
-            </button>
-          </div>
-        </section>
-      </div>
-
-      <div class="column column--side">
-        <section class="field">
-          <h2 class="field__title">Personality</h2>
-          <div class="personalities" id="personality-cards"></div>
-        </section>
-
-        <section class="field field--last">
-          <h2 class="field__title">Preview</h2>
-          <div class="preview" id="preview">
-            <div class="bubble bubble--cream bubble--static" id="preview-bubble">
-              <div class="bubble__body">
-                <span class="bubble__text" id="preview-text"></span>
-                <i class="bubble__tail" aria-hidden="true"></i>
-                <i class="bubble__dot bubble__dot--near" aria-hidden="true"></i>
-                <i class="bubble__dot bubble__dot--far" aria-hidden="true"></i>
-              </div>
+      <main class="settings" id="page-settings" role="tabpanel" aria-labelledby="tab-settings">
+        <div class="column">
+          <section class="field">
+            <div class="field__head">
+              <h2 class="field__title">Colour</h2>
+              <span class="field__value" id="colour-label"></span>
             </div>
-            <div class="preview__pet" id="preview-pet"></div>
-          </div>
-        </section>
+            <div class="swatches" id="colour-swatches"></div>
+          </section>
 
-        <footer class="foot">
-          <span class="foot__version" id="version">Wisp</span>
-          <button class="button" id="quit" type="button">Quit Wisp</button>
-        </footer>
-      </div>
-    </main>
+          <section class="field">
+            <h2 class="field__title">Size</h2>
+            <div class="segmented" id="size-options"></div>
+          </section>
+
+          <section class="field">
+            <h2 class="field__title">Bubble</h2>
+            <div class="bubble-cards" id="bubble-cards"></div>
+          </section>
+
+          <section class="field">
+            <h2 class="field__title">Theme</h2>
+            <div class="segmented" id="theme-options"></div>
+          </section>
+
+          <section class="field field--last">
+            <h2 class="field__title">Startup</h2>
+            <div class="row">
+              <span class="row__label">Start at login</span>
+              <button
+                class="toggle"
+                id="startup-toggle"
+                type="button"
+                role="switch"
+                aria-checked="false"
+                aria-label="Start at login"
+              >
+                <i aria-hidden="true"></i>
+              </button>
+            </div>
+          </section>
+        </div>
+
+        <div class="column column--side">
+          <section class="field">
+            <h2 class="field__title">Personality</h2>
+            <div class="personalities" id="personality-cards"></div>
+          </section>
+
+          <section class="field field--last">
+            <h2 class="field__title">Preview</h2>
+            <div class="preview" id="preview">
+              <div class="bubble bubble--cream bubble--static" id="preview-bubble">
+                <div class="bubble__body">
+                  <span class="bubble__text" id="preview-text"></span>
+                  <i class="bubble__tail" aria-hidden="true"></i>
+                  <i class="bubble__dot bubble__dot--near" aria-hidden="true"></i>
+                  <i class="bubble__dot bubble__dot--far" aria-hidden="true"></i>
+                </div>
+              </div>
+              <div class="preview__pet" id="preview-pet"></div>
+            </div>
+          </section>
+
+          <footer class="foot">
+            <span class="foot__version" id="version">Wisp</span>
+            <button class="button" id="quit" type="button">Quit Wisp</button>
+          </footer>
+        </div>
+      </main>
+
+      <main class="settings knows" id="page-knows" role="tabpanel" aria-labelledby="tab-knows" hidden>
+        <div class="column">
+          <p class="know__lead">
+            He watches <b>the time</b> and <b>the app you are in</b>. That is what he needs to have a
+            sense of your day. Nothing here leaves this computer.
+          </p>
+
+          <section class="field">
+            <h2 class="field__title">What he watches</h2>
+
+            <div class="tier tier--locked">
+              <div class="tier__top">
+                <span class="tier__name">Time and the app you are in</span>
+                <span class="tier__state is-on">Always on</span>
+              </div>
+              <p class="tier__desc">
+                The clock, and the name of the app in front. Never a window title, a file name or
+                anything you have typed.
+              </p>
+            </div>
+
+            <div class="tier">
+              <div class="tier__top">
+                <span class="tier__name">Window titles</span>
+                <button
+                  class="toggle"
+                  id="titles-toggle"
+                  type="button"
+                  role="switch"
+                  aria-checked="false"
+                  aria-label="Window titles"
+                >
+                  <i aria-hidden="true"></i>
+                </button>
+              </div>
+              <p class="tier__desc">
+                Lets him see what you are working on, the way the title bar says it: "wisp.ts - Wisp".
+                Off by default.
+              </p>
+            </div>
+
+            <div class="tier">
+              <div class="tier__top">
+                <span class="tier__name">What is in your files</span>
+                <button
+                  class="toggle"
+                  id="files-toggle"
+                  type="button"
+                  role="switch"
+                  aria-checked="false"
+                  aria-label="File contents"
+                >
+                  <i aria-hidden="true"></i>
+                </button>
+              </div>
+              <p class="tier__desc">
+                Names of files and what is inside them. A deliberate choice, and one you can take back
+                at any time.
+              </p>
+            </div>
+
+            <p class="note" style="margin-top: 12px">
+              Nothing else. No keystrokes, no screenshots, no clipboard, and nothing sent anywhere.
+            </p>
+          </section>
+
+          <section class="field field--last">
+            <h2 class="field__title">What he does with it</h2>
+            <p class="know__lead" style="margin: 0">
+              He uses it to know when to be quiet and when to say good morning, and to remember what you
+              were in the middle of when you come back. Rules only: no model reads this, and he never
+              acts on it while you are working.
+            </p>
+          </section>
+        </div>
+
+        <div class="column column--side">
+          <section class="field">
+            <h2 class="field__title">What he has learned</h2>
+            <div class="learn__row">
+              <span class="learn__app">Your hours</span>
+              <span class="learn__time" id="busiest">nothing yet</span>
+            </div>
+            <div class="bars" id="hours"></div>
+            <div class="hours">
+              <span>0</span><span>6</span><span>12</span><span>18</span><span>23</span>
+            </div>
+          </section>
+
+          <section class="field">
+            <h2 class="field__title">Apps you live in</h2>
+            <div id="apps"></div>
+          </section>
+
+          <div class="forget">
+            <span class="forget__text" id="kept">Kept for 30 days, on this computer only.</span>
+            <button class="button button--danger" id="forget" type="button">Forget everything</button>
+          </div>
+        </div>
+      </main>
+    </div>
   </body>
 </html>
