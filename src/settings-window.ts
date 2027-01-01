@@ -108,6 +108,7 @@ async function boot(): Promise<void> {
   const watchPath = must('watch-path') as HTMLInputElement;
   const watchAdd = must('watch-add') as HTMLButtonElement;
   const actionsToggle = must('actions-toggle');
+  const devToggle = must('dev-toggle');
   const actionFamilies = must('action-families');
   const diagnostics = must('diagnostics');
   const diagnosticButtons = must('diagnostic-buttons');
@@ -189,12 +190,15 @@ async function boot(): Promise<void> {
   }
 
   actionsToggle.addEventListener('click', () => void update({ allowActions: !settings.allowActions }));
-  // The diagnostic is not on the page. Ctrl+Shift+D shows it, and hides it
-  // again: a way to fire one action for testing that is not a feature.
+  devToggle.addEventListener('click', () => void update({ developerMode: !settings.developerMode }));
+  // The diagnostic only exists with Developer mode on. The shortcut folds it
+  // away and back while that is on, and does nothing when it is off.
+  let diagOpen = true;
   document.addEventListener('keydown', (event) => {
-    if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'd') {
+    if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'd' && settings.developerMode) {
       event.preventDefault();
-      diagnostics.hidden = !diagnostics.hidden;
+      diagOpen = !diagOpen;
+      diagnostics.hidden = !diagOpen;
     }
   });
   for (const item of ACTION_ITEMS) {
@@ -592,6 +596,8 @@ async function boot(): Promise<void> {
     titlesToggle.setAttribute('aria-checked', String(settings.windowTitles));
     filesToggle.setAttribute('aria-checked', String(settings.fileContents));
     actionsToggle.setAttribute('aria-checked', String(settings.allowActions));
+    devToggle.setAttribute('aria-checked', String(settings.developerMode));
+    diagnostics.hidden = !settings.developerMode || !diagOpen;
   }
 
   function renderStartup(): void {

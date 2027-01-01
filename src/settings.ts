@@ -32,6 +32,8 @@ export interface Settings {
    * has switched it on. Every action is governed by it, and by the always-ask
    * list. */
   readonly allowActions: boolean;
+  /** Shows the diagnostics panel. Off unless Page turns it on. */
+  readonly developerMode: boolean;
   /** Top-left of the window in physical pixels, or null until he has been moved. */
   readonly position: WindowPosition | null;
 }
@@ -46,6 +48,7 @@ interface StoredSettings {
   readonly windowTitles?: unknown;
   readonly fileContents?: unknown;
   readonly allowActions?: unknown;
+  readonly developerMode?: unknown;
   readonly position?: unknown;
 }
 
@@ -68,6 +71,7 @@ export async function loadSettings(): Promise<Settings> {
   const windowTitles = [fallback?.windowTitles, stored?.windowTitles].some((value) => value === true);
   const fileContents = [fallback?.fileContents, stored?.fileContents].some((value) => value === true);
   const allowActions = [fallback?.allowActions, stored?.allowActions].some((value) => value === true);
+  const developerMode = [fallback?.developerMode, stored?.developerMode].some((value) => value === true);
   const position = [fallback?.position, stored?.position].find(isWindowPosition) ?? null;
   return {
     colour,
@@ -79,6 +83,7 @@ export async function loadSettings(): Promise<Settings> {
     windowTitles,
     fileContents,
     allowActions,
+    developerMode,
     position,
   };
 }

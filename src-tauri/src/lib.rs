@@ -34,6 +34,8 @@ pub struct Settings {
     file_contents: Option<bool>,
     /// The one master switch: whether he may do things at all.
     allow_actions: Option<bool>,
+    /// Shows the diagnostics panel. Off unless Page turns it on.
+    developer_mode: Option<bool>,
     /// Read leniently: a position that is not two integers is dropped, rather
     /// than taking the whole settings file (colour, personality, size) with it.
     #[serde(default, deserialize_with = "lenient_position")]
