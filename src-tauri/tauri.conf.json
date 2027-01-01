@@ -28,6 +28,21 @@
         "skipTaskbar": false,
         "center": true,
         "focus": false
+      },
+      {
+        "label": "settings",
+        "title": "Wisp Settings",
+        "url": "settings.html",
+        "width": 800,
+        "height": 560,
+        "resizable": false,
+        "maximizable": false,
+        "minimizable": true,
+        "decorations": true,
+        "transparent": false,
+        "alwaysOnTop": false,
+        "center": true,
+        "visible": false
       }
     ],
     "security": {

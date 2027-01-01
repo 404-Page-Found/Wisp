@@ -77,13 +77,13 @@ launch. Everything except the words works with no network at all, just quieter.
 
 ## Where this stands
 
-A snapshot of `main` at `29a5e09` on 1 January 2027. The README is the living
-record of what exists; this table is only a reading of it.
+A reading of `main` on 1 January 2027. The README is the living record of what
+exists; this table is only a summary of it.
 
 | Phase | State |
 | --- | --- |
-| 1. Foundation | Partial. Scaffold, character, drag and poke are in. No bubble, no screen-edge behaviour. |
-| 2. Aliveness | Partial. Wandering, reactions, sleep and wake are in. No bubble; Calm and Lively live in the right-click menu rather than a first-run picker; nothing reacts to the window you are in. |
+| 1. Foundation | Done. Scaffold, character, drag and poke, the bubble with three styles and two skins, and screen-edge behaviour: he walks into his window's edge, squashes against it and turns back. |
+| 2. Aliveness | Partial. Wandering, reactions to a poke, the cursor and the app you are in, sleep and wake, the bubble, and the first-run personality picker are in. Lines carry no expression yet, and the app reaction reads the process name only. |
 | 3. Knowing you | Not started. |
 | 4. Handoff tasks | Not started. |
 | 5. Creatures | Partial. Seven colourways and three sizes. No other pets, no skins. |

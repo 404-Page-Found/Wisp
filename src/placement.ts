@@ -48,15 +48,20 @@ export async function restorePlacement(
   const window = getCurrentWindow();
   const [monitors, scale] = await Promise.all([monitorsOrNothing(), window.scaleFactor()]);
   if (monitors.length === 0) return;
-  if (!overlapsAny(position, sizePx * scale, monitors)) return;
+  const physical = sizePx * scale;
+  if (!overlapsAny(position, physical, physical, monitors)) return;
   await window.setPosition(new PhysicalPosition(position.x, position.y));
 }
 
 /**
  * Resize the window around its middle, keeping the whole thing on the screen it
- * was on, and return where it ended up.
+ * was on, and return where it ended up. Height defaults to the width, which is
+ * the square he lives in; the first-run question asks for a wider window.
  */
-export async function resizeKeepingCentre(px: number): Promise<WindowPosition | null> {
+export async function resizeKeepingCentre(
+  widthPx: number,
+  heightPx: number = widthPx,
+): Promise<WindowPosition | null> {
   const window = getCurrentWindow();
   const [scale, position, size, monitors] = await Promise.all([
     window.scaleFactor(),
@@ -70,18 +75,19 @@ export async function resizeKeepingCentre(px: number): Promise<WindowPosition | 
     y: position.y + size.height / 2,
   };
 
-  await window.setSize(new LogicalSize(px, px));
+  await window.setSize(new LogicalSize(widthPx, heightPx));
 
   // Without the screens there is nothing to clamp against, so he stays where
   // the window manager put him rather than at an unchecked position.
   if (monitors.length === 0) return null;
 
-  const physical = px * scale;
+  const physicalWidth = widthPx * scale;
+  const physicalHeight = heightPx * scale;
   const wanted = {
-    x: Math.round(centre.x - physical / 2),
-    y: Math.round(centre.y - physical / 2),
+    x: Math.round(centre.x - physicalWidth / 2),
+    y: Math.round(centre.y - physicalHeight / 2),
   };
-  const placed = clampToScreen(wanted, physical, monitors);
+  const placed = clampToScreen(wanted, physicalWidth, physicalHeight, monitors);
   await window.setPosition(new PhysicalPosition(placed.x, placed.y));
   return placed;
 }
@@ -120,13 +126,14 @@ async function monitorsOrNothing(): Promise<readonly Monitor[]> {
 
 function overlapsAny(
   position: WindowPosition,
-  sizePx: number,
+  width: number,
+  height: number,
   monitors: readonly Monitor[],
 ): boolean {
   return monitors.some(
     (monitor) =>
-      visibleLength(position.x, sizePx, monitor.position.x, monitor.size.width) >= MIN_VISIBLE_PX &&
-      visibleLength(position.y, sizePx, monitor.position.y, monitor.size.height) >= MIN_VISIBLE_PX,
+      visibleLength(position.x, width, monitor.position.x, monitor.size.width) >= MIN_VISIBLE_PX &&
+      visibleLength(position.y, height, monitor.position.y, monitor.size.height) >= MIN_VISIBLE_PX,
   );
 }
 
@@ -138,7 +145,8 @@ function visibleLength(start: number, length: number, edge: number, edgeLength: 
 /** Keep the window whole on the screen it is mostly on. */
 function clampToScreen(
   position: WindowPosition,
-  sizePx: number,
+  width: number,
+  height: number,
   monitors: readonly Monitor[],
 ): WindowPosition {
   if (monitors.length === 0) return position;
@@ -147,19 +155,26 @@ function clampToScreen(
   // two displays is the one it mostly covers rather than the one holding its
   // centre.
   const monitor = monitors.reduce((best, candidate) =>
-    overlapArea(candidate, position, sizePx) > overlapArea(best, position, sizePx) ? candidate : best,
+    overlapArea(candidate, position, width, height) > overlapArea(best, position, width, height)
+      ? candidate
+      : best,
   );
 
   return {
-    x: Math.round(clamp(position.x, monitor.position.x, right(monitor) - sizePx)),
-    y: Math.round(clamp(position.y, monitor.position.y, bottom(monitor) - sizePx)),
+    x: Math.round(clamp(position.x, monitor.position.x, right(monitor) - width)),
+    y: Math.round(clamp(position.y, monitor.position.y, bottom(monitor) - height)),
   };
 }
 
-function overlapArea(monitor: Monitor, position: WindowPosition, sizePx: number): number {
-  const width = visibleLength(position.x, sizePx, monitor.position.x, monitor.size.width);
-  const height = visibleLength(position.y, sizePx, monitor.position.y, monitor.size.height);
-  return Math.max(0, width) * Math.max(0, height);
+function overlapArea(
+  monitor: Monitor,
+  position: WindowPosition,
+  width: number,
+  height: number,
+): number {
+  const visibleWidth = visibleLength(position.x, width, monitor.position.x, monitor.size.width);
+  const visibleHeight = visibleLength(position.y, height, monitor.position.y, monitor.size.height);
+  return Math.max(0, visibleWidth) * Math.max(0, visibleHeight);
 }
 
 const right = (monitor: Monitor): number => monitor.position.x + monitor.size.width;

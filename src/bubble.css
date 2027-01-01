@@ -1,0 +1,118 @@
+/*
+ * The bubble, in its three looks.
+ *
+ * Shared by the desktop pet and the settings window's preview, so the card Page
+ * picks is painted by the same rules as the thing he gets. The look lives on the
+ * `.bubble` element, which means one page can show all three at once.
+ */
+:root {
+  /*
+   * Dark is warm charcoal rather than neutral grey, so a bubble at night
+   * belongs with the art instead of fighting it.
+   */
+  --bubble-paper: #fff6f2;
+  --bubble-ink: #2a0e0a;
+  --bubble-shadow: 0 4px 14px rgba(20, 10, 6, 0.22);
+  --bubble-edge: #15171c;
+}
+
+:root[data-theme='dark'] {
+  --bubble-paper: #241f1b;
+  --bubble-ink: #f6ece7;
+  /*
+   * A hairline as well as the shadow. A charcoal bubble on a charcoal desktop
+   * would otherwise be a shape you only notice by its text; the rim gives it an
+   * edge without making it a light-mode bubble at night.
+   */
+  --bubble-shadow: 0 6px 18px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --bubble-edge: #efe4dd;
+}
+
+.bubble__body {
+  /* A block, so a sample balloon can be a <span> and still wrap its own text. */
+  display: block;
+  position: relative;
+  padding: 7px 10px;
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.bubble__text {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.bubble__tail {
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  background: var(--bubble-paper);
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
+
+.bubble__dot {
+  position: absolute;
+  display: none;
+  border-radius: 50%;
+  background: var(--bubble-paper);
+  /* A hairline as well as the shadow: a trail of dots has to read on a pale
+     desktop and a dark one, where the shadow alone disappears. */
+  box-shadow: var(--bubble-shadow), 0 0 0 0.5px var(--bubble-edge);
+}
+
+/* Soft cream: warm paper, a small tail, a soft shadow. */
+.bubble--cream .bubble__body {
+  background: var(--bubble-paper);
+  color: var(--bubble-ink);
+  border-radius: 10px;
+  box-shadow: var(--bubble-shadow);
+}
+
+/* Comic ink: a hard outline and a hard shadow, the way a comic balloon sits. */
+.bubble--comic .bubble__body {
+  background: var(--bubble-paper);
+  color: var(--bubble-ink);
+  font-weight: 700;
+  border: 2px solid var(--bubble-edge);
+  border-radius: 5px;
+  box-shadow: 2px 2px 0 var(--bubble-edge);
+}
+
+.bubble--comic .bubble__tail {
+  bottom: -5px;
+  background: var(--bubble-paper);
+  border-right: 2px solid var(--bubble-edge);
+  border-bottom: 2px solid var(--bubble-edge);
+}
+
+/* Thought dots: a round balloon with a trail, and no tail. */
+.bubble--dots .bubble__body {
+  background: var(--bubble-paper);
+  color: var(--bubble-ink);
+  border-radius: 12px;
+  box-shadow: var(--bubble-shadow);
+}
+
+.bubble--dots .bubble__tail { display: none; }
+
+.bubble--dots .bubble__dot { display: block; }
+
+.bubble__dot--near {
+  left: 18px;
+  bottom: -11px;
+  width: 7px;
+  height: 7px;
+}
+
+.bubble__dot--far {
+  left: 9px;
+  bottom: -19px;
+  width: 5px;
+  height: 5px;
+}

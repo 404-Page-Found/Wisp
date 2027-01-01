@@ -1,6 +1,6 @@
 # Wisp
 
-Wisp is a small desktop companion built with Tauri 2 and TypeScript. It is a frameless, transparent, always-on-top window that holds nothing but the wisp itself: a round orb that breathes, blinks, hops, strolls, watches the cursor and trails four drifting embers.
+Wisp is a small desktop companion built with Tauri 2 and TypeScript. It is a frameless, transparent, always-on-top window that holds nothing but the wisp itself: a round orb that breathes, blinks, hops, strolls, watches the cursor and trails four drifting embers. He speaks from a bubble above his head, and everything about how he looks and behaves lives in a settings window of its own.
 
 The character is drawn in code (inline SVG plus CSS animation), so it changes colour instantly and never reloads an image. The seven illustrations in `assets/mascot/` are the source art the vector character was matched to.
 
@@ -23,8 +23,10 @@ To build the frontend only, run `npm run build`. To create a desktop bundle, run
 
 - **Drag** the wisp anywhere on screen.
 - **Click** him, without dragging, for a poke.
-- **Right-click** in the desktop app for how lively he is (Calm or Lively), the colourways (red, orange, yellow, green, blue, purple, pink), his size (Small, Medium, Large), whether he starts with your computer, and Quit. In a plain browser there is no native menu, so the browser's own menu is left alone.
-- The chosen colour, personality and size are remembered between launches, and so is the spot you dragged him to.
+- **Right-click** for the quick path: Settings…, how lively he is (Calm or Lively), the colourways (red, orange, yellow, green, blue, purple, pink), his size (Small, Medium, Large), whether he starts with your computer, and Quit. In a plain browser there is no native menu, so the browser's own menu is left alone.
+- **Settings…** opens a normal window with the same choices plus the things that need more room: the three bubble styles, the theme, and a live preview of the character with a sample bubble. Every change applies immediately, without a restart.
+- **First run** asks one question, in cards: Lively or Calm. The window grows for the question and shrinks back to his size afterwards.
+- The chosen colour, personality, size, bubble style and theme are remembered between launches, and so is the spot you dragged him to.
 
 ## What he does
 
@@ -32,29 +34,55 @@ Lively is the default. On top of the breathing, the blinking and the four drifti
 
 - **Little hops.** Every 9 to 22 seconds he hops twice, a few pixels each time, with a pause between.
 - **Short strolls.** Every 24 to 58 seconds he shuffles 9 to 18 pixels to one side, leans into it, stays there for a few seconds and walks back.
+- **Walking into the edge.** Every 38 to 82 seconds he walks until he is pressed against the window's edge, squashes flat against it, and wanders back. The window itself never moves: the edge he bumps is his own window's side, so he can never end up over your work.
 - **Curious glances.** His pupils follow the cursor, from wherever it is on screen, and drift back to the middle when it is close enough to be on his face. Every 14 to 30 seconds he looks at something else for a moment, then back.
+- **Noticing the app you are in.** When you switch to a different app he hops, swings his eyes over and lets the embers flare. He reads the app's process name only, never a window title or a file name, and on a platform where that cannot be read he simply does not react.
 - **A spin when poked.** A still click turns him a full circle, once, with a slight lean into the turn.
 - **Embers flaring when excited.** A poke or a colour change brightens the embers, throws a few sparks and brings up the soft glow behind him for about a second.
 - **A sleepy droop when nobody is around.** After five minutes with the cursor still, he sags, his eyelids come down, the embers dim and he stops hopping and strolling. The next cursor movement wakes him with a small stretch.
 
-**Calm** keeps the breathing, the blinking, the embers, an occasional slow glance and the sleepy droop (he wakes from it without the stretch). Hops, strolls, following the cursor and the spin are off, and a poke gets a small squash instead of a spin.
+**Calm** keeps the breathing, the blinking, the embers, an occasional slow glance and the sleepy droop (he wakes from it without the stretch). Hops, strolls, the edge walk, following the cursor and the spin are off; a poke gets a small squash instead of a spin, and an app switch gets the glance alone.
 
 With the system's reduce-motion setting on, none of it runs: no timers, no cursor polling and no animations, so he holds still. The fade-in and the colour cross-fade stay, because they are what makes the first frame and a colour change look right.
 
 Every hop and stroll happens inside his own window, so the animations never carry him anywhere. The window itself moves only when you drag him or change his size, and it opens where you left it.
 
+## The bubble
+
+He says things from a balloon above his head: a hello when he starts, and the occasional line when he is poked. While a bubble is up the character shifts down nine pixels to make room for it, so a line never covers his face and the window never has to grow.
+
+There are three styles, chosen in the settings window and previewed there on a little desktop:
+
+- **Soft cream.** Warm paper with a small tail and a soft shadow. The default.
+- **Comic ink.** A hard outline and a hard shadow, the way a comic balloon sits.
+- **Thought dots.** A round balloon with a trail of dots instead of a tail. A style, not a meaning: it is not reserved for thinking.
+
+All three come in a light and a dark skin. Dark is warm charcoal rather than neutral grey, so a bubble at night belongs with the art, and it carries a faint rim so it does not vanish into a dark desktop. The theme setting is Light, Dark or Follow system, and Follow system keeps following while the app runs.
+
+## The settings window
+
+A second Tauri window, with normal window chrome, opened from the right-click menu. Colour swatches, size, the three bubble styles as cards with a sample of each, theme and the startup toggle on the left; the personality cards and a live preview on the right, with the version and Quit underneath.
+
+The preview is the character itself, in the chosen colourway, with a sample bubble in the chosen style, so a choice is visible before the window is closed. The settings window and the pet talk over one Tauri event: a change in either one reaches the other immediately, and neither writes a change the other has to undo.
+
 ## Comforts
 
 - **He opens where you left him.** The window's spot is saved a moment after every drag and put back on the next launch. A spot that no longer exists, such as one on a monitor you have unplugged, is ignored and he starts centred instead.
-- **Three sizes.** Small (176 px), Medium (240 px, the original size) and Large (320 px), from the right-click menu. He grows and shrinks around his middle, so he stays where he was on screen, and the character is drawn at any size rather than being scaled up as a picture.
-- **Start at login.** A check item in the right-click menu adds or removes the operating system's own autostart entry: a Run key on Windows, a LaunchAgent on macOS, a desktop autostart entry on Linux. The OS entry is the only record, so the menu always shows what will actually happen.
+- **Three sizes.** Small (176 px), Medium (240 px, the original size) and Large (320 px), from the right-click menu or the settings window. He grows and shrinks around his middle, so he stays where he was on screen, and the character is drawn at any size rather than being scaled up as a picture.
+- **Start at login.** A toggle in the settings window and a check item in the right-click menu, both writing the operating system's own autostart entry: a Run key on Windows, a LaunchAgent on macOS, a desktop autostart entry on Linux. The OS entry is the only record, so both surfaces always show what will actually happen.
 
-In `npm run dev` in a plain browser the cursor is only visible while the pointer is over the window, because a page cannot read the global cursor position; the desktop app reads it from the window API.
+In `npm run dev` in a plain browser the cursor is only visible while the pointer is over the window, because a page cannot read the global cursor position; the desktop app reads it from the window API. The foreground-app read is Windows only for now, so elsewhere he is quiet rather than wrong.
 
 ## Where things live
 
-- `src/main.ts` wires the window together: settings, menu, drag, poke.
-- `src/wisp.ts` is the character: breathing, blinking, glances, hops, strolls, the spin, the flare and the droop.
+- `index.html` and `src/main.ts` wire the pet's window together: settings, bubble, picker, menu, drag, poke.
+- `settings.html` and `src/settings-window.ts` are the settings window.
+- `src/character.ts` is the character's markup, and `src/character.css` its paint and movement, so the pet, the picker and the preview are one drawing rather than three copies.
+- `src/wisp.ts` is the living part: breathing, blinking, glances, hops, strolls, the edge walk, the spin, the flare, the droop and the reaction to a new app.
+- `src/bubble.ts` and `src/bubble.css` are the balloon: the three styles, the two skins and how long a line stays up.
+- `src/theme.ts` resolves Light, Dark and Follow system, and keeps following the system while the app runs.
+- `src/picker.ts` is the first-run question.
+- `src/focus.ts` asks which app is in front, and stays quiet where that cannot be read.
 - `src/gaze.ts` is where the cursor is, from the window API or from pointer events in a browser.
 - `src/colours.ts` holds the seven palettes, sampled from the mascot art.
 - `src/personality.ts` holds Calm and Lively.
@@ -62,7 +90,7 @@ In `npm run dev` in a plain browser the cursor is only visible while the pointer
 - `src/placement.ts` saves and restores where the window sits, and resizes it around its middle.
 - `src/startup.ts` reads and writes the operating system's start-at-login entry.
 - `src/settings.ts` is the only place settings are read or written.
-- `src-tauri/src/lib.rs` stores colour, personality, size and window position as `settings.json` in the platform app-data directory (`%APPDATA%\com.pagefound.wisp` on Windows), and registers the autostart plugin.
+- `src-tauri/src/lib.rs` stores colour, personality, size, bubble style, theme, whether the first-run question has been answered, and the window position as `settings.json` in the platform app-data directory (`%APPDATA%\com.pagefound.wisp` on Windows), opens the settings window, reads the foreground app's process name on Windows, and registers the autostart plugin.
 
 ## License
 
