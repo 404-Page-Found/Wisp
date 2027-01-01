@@ -1,8 +1,11 @@
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use tauri::Manager;
+use tauri::menu::{MenuBuilder, MenuItemBuilder};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{Emitter, Manager};
 
 /// Where the window was left, in physical pixels.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -283,15 +286,101 @@ fn save_settings(app: tauri::AppHandle, settings: Settings) -> Result<(), String
     std::fs::write(path, contents).map_err(|error| error.to_string())
 }
 
+/// The page the settings window should open on, when it has been asked for
+/// before its page was ready to hear the event.
+#[derive(Default)]
+struct StartTab(Mutex<Option<String>>);
+
+/// The event the tray uses to send the settings window to a page.
+const TAB_EVENT: &str = "wisp:show-tab";
+
 /// Bring the settings window back. It is created hidden and hidden again when
 /// closed, so opening it a second time is instant and keeps its last state.
 #[tauri::command]
 fn open_settings(app: tauri::AppHandle) -> Result<(), String> {
-    let window = app
-        .get_webview_window("settings")
-        .ok_or_else(|| "the settings window is missing".to_string())?;
-    window.show().map_err(|error| error.to_string())?;
-    window.set_focus().map_err(|error| error.to_string())
+    show_settings(&app, None);
+    Ok(())
+}
+
+/// The page the tray asked for before this window was listening, taken once.
+#[tauri::command]
+fn take_start_tab(state: tauri::State<'_, StartTab>) -> Option<String> {
+    state.0.lock().ok().and_then(|mut slot| slot.take())
+}
+
+/// Show the settings window, on a page if one was named.
+///
+/// A window that is already up has its page loaded and hears the event. A window
+/// that has never been shown may still be loading, so the page waits in state
+/// for it to ask on the way up instead.
+fn show_settings(app: &tauri::AppHandle, tab: Option<&str>) {
+    let Some(window) = app.get_webview_window("settings") else {
+        return;
+    };
+    if let Some(tab) = tab {
+        let showing = window.is_visible().unwrap_or(false);
+        if showing {
+            let _ = window.emit(TAB_EVENT, tab);
+        } else if let Some(state) = app.try_state::<StartTab>() {
+            if let Ok(mut slot) = state.0.lock() {
+                *slot = Some(tab.to_string());
+            }
+        }
+    }
+    let _ = window.show();
+    let _ = window.set_focus();
+}
+
+/// The tray icon: the way back to him.
+///
+/// A desktop pet has no taskbar entry and can be off the edge of the screen, so
+/// without this the only way to quit him would be Task Manager. The tray is the
+/// small door that is always there: the settings window, either page, and Quit.
+fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
+    let settings = MenuItemBuilder::with_id("settings", "Settings\u{2026}").build(app)?;
+    let knows = MenuItemBuilder::with_id("knows", "What Wisp knows").build(app)?;
+    let reminders = MenuItemBuilder::with_id("reminders", "Reminders").build(app)?;
+    let quit = MenuItemBuilder::with_id("quit", "Quit Wisp").build(app)?;
+
+    let menu = MenuBuilder::new(app)
+        .item(&settings)
+        .item(&knows)
+        .item(&reminders)
+        .separator()
+        .item(&quit)
+        .build()?;
+
+    let mut builder = TrayIconBuilder::with_id("wisp-tray")
+        .tooltip("Wisp")
+        .menu(&menu)
+        // The menu belongs to the right button, which is where a tray menu is
+        // expected; a left click is "where are you?" and brings the window up.
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "settings" => show_settings(app, Some("settings")),
+            "knows" => show_settings(app, Some("knows")),
+            "reminders" => show_settings(app, Some("reminders")),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_settings(tray.app_handle(), None);
+            }
+        });
+
+    // The app's own icon, so the tray shows the same thing the taskbar would.
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+
+    builder.build(app)?;
+    Ok(())
 }
 
 /// The app Page is working in, by process name only.
@@ -423,6 +512,11 @@ pub fn run() {
         // on macOS, an autostart entry on Linux), so the plugin writes and reads
         // that entry rather than Wisp keeping a copy that could drift from it.
         .plugin(tauri_plugin_autostart::Builder::new().build())
+        .manage(StartTab::default())
+        .setup(|app| {
+            build_tray(app.handle())?;
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             load_settings,
             save_settings,
@@ -435,6 +529,7 @@ pub fn run() {
             load_tasks,
             save_tasks,
             file_stamp,
+            take_start_tab,
             quit_app
         ])
         .run(tauri::generate_context!())

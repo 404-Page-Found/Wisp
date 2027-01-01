@@ -24,7 +24,8 @@ To build the frontend only, run `npm run build`. To create a desktop bundle, run
 - **Drag** the wisp anywhere on screen.
 - **Click** him, without dragging, for a poke.
 - **Right-click** for the quick path: Settings…, Remind me (5, 15 or 30 minutes, or an hour), how lively he is (Calm or Lively), the colourways (red, orange, yellow, green, blue, purple, pink), his size (Small, Medium, Large), whether he starts with your computer, and Quit. In a plain browser there is no native menu, so the browser's own menu is left alone.
-- **Settings…** opens a normal window with the same choices plus the things that need more room: the three bubble styles, the theme, and a live preview of the character with a sample bubble. Every change applies immediately, without a restart. Its second tab, **What Wisp knows**, is the record of what he has noticed and the switches that decide how much he may notice.
+- **Settings…** opens a normal window with the same choices plus the things that need more room: the three bubble styles, the theme, and a live preview of the character with a sample bubble. Every change applies immediately, without a restart.
+- **The tray icon** is the way back to him when he is not where you left him, and the only way to quit him without Task Manager. Right-click it for Settings…, What Wisp knows, Reminders and Quit Wisp; a left click opens the settings window. Its second tab, **What Wisp knows**, is the record of what he has noticed and the switches that decide how much he may notice.
 - **First run** asks one question, in cards: Lively or Calm. The window grows for the question and shrinks back to his size afterwards.
 - The chosen colour, personality, size, bubble style and theme are remembered between launches, and so is the spot you dragged him to.
 
