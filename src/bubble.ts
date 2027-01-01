@@ -30,17 +30,30 @@ export function isBubbleStyle(value: unknown): value is BubbleStyle {
 }
 
 export interface Bubble {
-  /** Show a line. Resolves when it comes down, or when another replaces it. */
-  say(text: string): Promise<void>;
+  /**
+   * Show a line. Resolves when it comes down, or when another replaces it.
+   *
+   * `sticky` keeps the line up until he is clicked, with a five-minute cap: a
+   * reminder is not a remark, and one that fades while Page is looking away is
+   * not a reminder at all. Everything else comes down on the reading timer.
+   */
+  say(text: string, options?: SayOptions): Promise<void>;
   hide(): void;
   setStyle(style: BubbleStyle): void;
   dispose(): void;
+}
+
+export interface SayOptions {
+  readonly sticky?: boolean;
 }
 
 /** Long enough to read a short line, capped so a long one never sits there. */
 const MIN_VISIBLE_MS = 2800;
 const PER_CHARACTER_MS = 55;
 const MAX_VISIBLE_MS = 9000;
+
+/** The longest a reminder stays up, however long Page takes to look up. */
+const STICKY_CAP_MS = 300_000;
 
 export function createBubble(root: HTMLElement, textEl: HTMLElement, style: BubbleStyle): Bubble {
   let timer: number | null = null;
@@ -62,7 +75,7 @@ export function createBubble(root: HTMLElement, textEl: HTMLElement, style: Bubb
     paint();
   }
 
-  function say(text: string): Promise<void> {
+  function say(text: string, options: SayOptions = {}): Promise<void> {
     const line = text.trim();
     if (line.length === 0) return Promise.resolve();
     // A second line takes over from the first, and the first is told so rather
@@ -76,7 +89,9 @@ export function createBubble(root: HTMLElement, textEl: HTMLElement, style: Bubb
     if (timer !== null) window.clearTimeout(timer);
     timer = window.setTimeout(
       hide,
-      Math.min(MAX_VISIBLE_MS, Math.max(MIN_VISIBLE_MS, line.length * PER_CHARACTER_MS)),
+      options.sticky === true
+        ? STICKY_CAP_MS
+        : Math.min(MAX_VISIBLE_MS, Math.max(MIN_VISIBLE_MS, line.length * PER_CHARACTER_MS)),
     );
     return new Promise<void>((resolve) => {
       settle = resolve;

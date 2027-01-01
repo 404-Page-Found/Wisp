@@ -33,6 +33,20 @@ import { PERSONALITIES, type Personality } from './personality';
 import { loadSettings, saveSettings, type Settings } from './settings';
 import { SIZE_OPTIONS, type WispSize } from './size';
 import { setStartsAtLogin, startsAtLogin } from './startup';
+import {
+  DURATIONS,
+  formatDue,
+  formatLeft,
+  loadTasks,
+  newHeld,
+  newWatch,
+  saveTasks,
+  withHeld,
+  withWatch,
+  withoutHeld,
+  withoutWatch,
+  type TaskStore,
+} from './tasks';
 import { createTheme, THEME_OPTIONS, type ThemePreference } from './theme';
 
 /** The line the preview speaks. Short, and clearly a sample. */
@@ -40,6 +54,17 @@ const SAMPLE_LINE = 'Morning. You are up early.';
 
 /** The event the pet and this window use to keep each other current. */
 const SETTINGS_EVENT = 'wisp:settings';
+
+/** The same, for the reminders, timers and watches either window can change. */
+const TASKS_EVENT = 'wisp:tasks';
+
+type PageId = 'settings' | 'knows' | 'reminders';
+
+/** The durations the add form offers, plus a clock time of Page's own. */
+const WHEN_OPTIONS: readonly { readonly id: string; readonly label: string }[] = [
+  ...DURATIONS.map((duration) => ({ id: String(duration.minutes), label: duration.label })),
+  { id: 'at', label: 'At a time\u2026' },
+];
 
 void boot().catch((error: unknown) => {
   console.error('Wisp could not open its settings', error);
@@ -56,10 +81,11 @@ async function boot(): Promise<void> {
   const previewBubble = must('preview-bubble');
   const previewText = must('preview-text');
   const startupToggle = must('startup-toggle') as HTMLButtonElement;
-  const tabSettings = must('tab-settings');
-  const tabKnows = must('tab-knows');
-  const pageSettings = must('page-settings');
-  const pageKnows = must('page-knows');
+  const pages: readonly { readonly id: PageId; readonly tab: HTMLElement; readonly page: HTMLElement }[] = [
+    { id: 'settings', tab: must('tab-settings'), page: must('page-settings') },
+    { id: 'knows', tab: must('tab-knows'), page: must('page-knows') },
+    { id: 'reminders', tab: must('tab-reminders'), page: must('page-reminders') },
+  ];
   const titlesToggle = must('titles-toggle');
   const filesToggle = must('files-toggle');
   const hoursStrip = must('hours');
@@ -67,6 +93,18 @@ async function boot(): Promise<void> {
   const busiestLabel = must('busiest');
   const keptLabel = must('kept');
   const forgetButton = must('forget') as HTMLButtonElement;
+  const runningList = must('running');
+  const reminderText = must('reminder-text') as HTMLInputElement;
+  const reminderTime = must('reminder-time') as HTMLInputElement;
+  const reminderAdd = must('reminder-add') as HTMLButtonElement;
+  const watchPath = must('watch-path') as HTMLInputElement;
+  const watchAdd = must('watch-add') as HTMLButtonElement;
+
+  /** Which tab is open, so a refresh only redraws the page Page can see. */
+  let showing: PageId = 'settings';
+  /** The chosen "when" in the add form: a number of minutes, or 'at'. */
+  let when = String(DURATIONS[0].minutes);
+  let tasks: TaskStore = await loadTasks();
 
   previewPet.innerHTML = decorativeCharacterSvg();
 
@@ -87,16 +125,40 @@ async function boot(): Promise<void> {
     must('personality-cards'),
     (personality) => void update({ personality }),
   );
+  const selectWhen = buildSegmented<string>(must('reminder-when'), WHEN_OPTIONS, (choice) => {
+    when = choice;
+    // The other segmented controls re-render from a saved setting, so their
+    // setter is called there. This one is not a setting, so it marks itself.
+    selectWhen(choice);
+    // A clock time only makes sense for the last choice, so the field appears
+    // with it rather than sitting there greyed out for the other four.
+    reminderTime.hidden = choice !== 'at';
+    refreshAddState();
+  });
 
   startupToggle.addEventListener('click', () => void toggleStartup());
   must('quit').addEventListener('click', () => void quit());
   void showVersion();
 
-  tabSettings.addEventListener('click', () => showPage('settings'));
-  tabKnows.addEventListener('click', () => showPage('knows'));
+  for (const entry of pages) entry.tab.addEventListener('click', () => showPage(entry.id));
   titlesToggle.addEventListener('click', () => void update({ windowTitles: !settings.windowTitles }));
   filesToggle.addEventListener('click', () => void update({ fileContents: !settings.fileContents }));
   forgetButton.addEventListener('click', () => void forgetEverything());
+
+  reminderText.addEventListener('input', refreshAddState);
+  reminderTime.addEventListener('input', refreshAddState);
+  reminderAdd.addEventListener('click', () => void addReminder());
+  watchPath.addEventListener('input', refreshAddState);
+  watchAdd.addEventListener('click', () => void addWatch());
+  watchPath.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') void addWatch();
+  });
+  reminderText.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') void addReminder();
+  });
+  selectWhen(String(DURATIONS[0].minutes));
+  reminderTime.value = nextQuarterHour();
+  refreshAddState();
 
   render();
 
@@ -107,6 +169,12 @@ async function boot(): Promise<void> {
       settings = event.payload;
       theme.set(settings.theme);
       render();
+    });
+    // The pet removes a reminder from the list as it comes due, so this window
+    // takes his copy rather than showing one that has already been said.
+    await listen<TaskStore>(TASKS_EVENT, (event) => {
+      tasks = event.payload;
+      if (showing === 'reminders') void renderReminders();
     });
     // Hidden rather than closed between visits, so opening it again is instant
     // and the page keeps its state.
@@ -127,18 +195,149 @@ async function boot(): Promise<void> {
     startup = await startsAtLogin();
     theme.set(settings.theme);
     render();
-    if (!pageKnows.hidden) await renderKnowledge();
+    if (showing === 'knows') await renderKnowledge();
+    if (showing === 'reminders') await renderReminders();
   }
 
-  function showPage(page: 'settings' | 'knows'): void {
-    const knows = page === 'knows';
-    tabSettings.classList.toggle('is-selected', !knows);
-    tabKnows.classList.toggle('is-selected', knows);
-    tabSettings.setAttribute('aria-selected', String(!knows));
-    tabKnows.setAttribute('aria-selected', String(knows));
-    pageSettings.hidden = knows;
-    pageKnows.hidden = !knows;
-    if (knows) void renderKnowledge();
+  function showPage(page: PageId): void {
+    showing = page;
+    for (const entry of pages) {
+      const on = entry.id === page;
+      entry.tab.classList.toggle('is-selected', on);
+      entry.tab.setAttribute('aria-selected', String(on));
+      entry.page.hidden = !on;
+    }
+    if (page === 'knows') void renderKnowledge();
+    if (page === 'reminders') void renderReminders();
+  }
+
+  /**
+   * What he is holding, as a list Page can read and cancel from. Read fresh
+   * every time the tab opens, because a reminder can come due while this window
+   * is closed and the pet removes it from the same file.
+   */
+  async function renderReminders(): Promise<void> {
+    tasks = await loadTasks();
+    const now = Date.now();
+    const rows: HTMLElement[] = [];
+    for (const item of [...tasks.held].sort((a, b) => a.dueAt - b.dueAt)) {
+      const meta = `${formatDue(item.dueAt)} \u00b7 ${formatLeft(item.dueAt, now)}`;
+      rows.push(taskRow(item.kind === 'timer' ? 'Timer' : 'Reminder', item.text, meta, () => void cancelHeld(item.id)));
+    }
+    for (const watch of tasks.watches) {
+      rows.push(taskRow('Watch', watch.name, watch.path, () => void cancelWatch(watch.id)));
+    }
+    if (rows.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'note';
+      empty.textContent = 'Nothing running.';
+      runningList.replaceChildren(empty);
+      return;
+    }
+    runningList.replaceChildren(...rows);
+  }
+
+  function taskRow(
+    kind: string,
+    text: string,
+    meta: string,
+    onCancel: () => void,
+  ): HTMLElement {
+    const row = document.createElement('div');
+    row.className = 'task';
+    const chip = document.createElement('span');
+    chip.className = 'task__kind';
+    chip.textContent = kind;
+    const body = document.createElement('span');
+    body.className = 'task__body';
+    const line = document.createElement('span');
+    line.className = 'task__text';
+    line.textContent = text;
+    const detail = document.createElement('span');
+    detail.className = 'task__when';
+    detail.textContent = meta;
+    body.append(line, detail);
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'task__cancel';
+    cancel.textContent = 'Cancel';
+    cancel.setAttribute('aria-label', `Cancel ${text}`);
+    cancel.addEventListener('click', onCancel);
+    row.append(chip, body, cancel);
+    return row;
+  }
+
+  async function addReminder(): Promise<void> {
+    const text = reminderText.value.trim();
+    if (text.length === 0) return;
+    const dueAt = when === 'at' ? atClockTime(reminderTime.value) : Date.now() + Number(when) * 60_000;
+    if (dueAt === null) return;
+    tasks = withHeld(tasks, newHeld('reminder', text, dueAt));
+    await saveTasks(tasks);
+    await announceTasks();
+    reminderText.value = '';
+    refreshAddState();
+    await renderReminders();
+  }
+
+  async function addWatch(): Promise<void> {
+    const path = watchPath.value.trim();
+    if (path.length === 0) return;
+    tasks = withWatch(tasks, newWatch(path));
+    await saveTasks(tasks);
+    await announceTasks();
+    watchPath.value = '';
+    refreshAddState();
+    await renderReminders();
+  }
+
+  async function cancelHeld(id: string): Promise<void> {
+    tasks = withoutHeld(tasks, id);
+    await saveTasks(tasks);
+    await announceTasks();
+    await renderReminders();
+  }
+
+  async function cancelWatch(id: string): Promise<void> {
+    tasks = withoutWatch(tasks, id);
+    await saveTasks(tasks);
+    await announceTasks();
+    await renderReminders();
+  }
+
+  /** Add is live only when there is something to add. */
+  function refreshAddState(): void {
+    const ready =
+      reminderText.value.trim().length > 0 && (when !== 'at' || reminderTime.value.length > 0);
+    reminderAdd.disabled = !ready;
+    watchAdd.disabled = watchPath.value.trim().length === 0;
+  }
+
+  /**
+   * A clock time, today if it has not gone by and tomorrow if it has: "at 7" at
+   * half past seven in the evening means seven in the morning.
+   */
+  function atClockTime(value: string): number | null {
+    const [hours, minutes] = value.split(':').map((part) => Number(part));
+    if (!Number.isInteger(hours) || !Number.isInteger(minutes)) return null;
+    const at = new Date();
+    at.setHours(hours, minutes, 0, 0);
+    if (at.getTime() <= Date.now()) at.setDate(at.getDate() + 1);
+    return at.getTime();
+  }
+
+  /** The next quarter hour, as the shape a time field wants. */
+  function nextQuarterHour(): string {
+    const at = new Date(Date.now() + 15 * 60_000);
+    at.setMinutes(Math.ceil(at.getMinutes() / 15) * 15, 0, 0);
+    const pad = (value: number): string => String(value).padStart(2, '0');
+    return `${pad(at.getHours())}:${pad(at.getMinutes())}`;
+  }
+
+  /** Tell the pet what is running now. */
+  async function announceTasks(): Promise<void> {
+    if (!isTauri()) return;
+    await emit(TASKS_EVENT, tasks);
   }
 
   /**

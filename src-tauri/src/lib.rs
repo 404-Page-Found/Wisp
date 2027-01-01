@@ -154,6 +154,112 @@ fn forget_observations(app: tauri::AppHandle) -> Result<(), String> {
     }
 }
 
+/// One thing he is holding for Page: a reminder or a timer, due at an instant.
+///
+/// The kind is a plain string rather than an enum so a kind added later reads as
+/// an unknown kind in an older build instead of failing the whole file.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HeldTask {
+    id: String,
+    kind: String,
+    text: String,
+    /// Unix milliseconds.
+    due_at: f64,
+}
+
+/// A path he keeps an eye on. Only the stamp of the last look is kept: the size
+/// and the modification time, never the contents.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Watched {
+    id: String,
+    path: String,
+    name: String,
+    #[serde(default)]
+    stamp: Option<String>,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskFile {
+    #[serde(default)]
+    held: Vec<HeldTask>,
+    #[serde(default)]
+    watches: Vec<Watched>,
+}
+
+/// What one look at a path found.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileStamp {
+    exists: bool,
+    modified_ms: u64,
+    size: u64,
+    /// The last part of the path, which is what he calls it when he speaks.
+    name: String,
+}
+
+fn tasks_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_data_dir().map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+    Ok(dir.join("tasks.json"))
+}
+
+#[tauri::command]
+fn load_tasks(app: tauri::AppHandle) -> Result<TaskFile, String> {
+    let path = tasks_path(&app)?;
+    match std::fs::read_to_string(path) {
+        Ok(contents) => serde_json::from_str(&contents).map_err(|error| error.to_string()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(TaskFile::default()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+#[tauri::command]
+fn save_tasks(app: tauri::AppHandle, tasks: TaskFile) -> Result<(), String> {
+    let path = tasks_path(&app)?;
+    let contents = serde_json::to_string_pretty(&tasks).map_err(|error| error.to_string())?;
+    std::fs::write(path, contents).map_err(|error| error.to_string())
+}
+
+/// Look at one path without opening it.
+///
+/// A watch only has to answer "has this changed?", so this reads the size and
+/// the modification time and nothing else. A path that is not there is an
+/// answer, not an error: the frontend keeps watching it in case it comes back.
+#[tauri::command]
+fn file_stamp(path: String) -> FileStamp {
+    let named = Path::new(&path);
+    let name = named
+        .file_name()
+        .map(|part| part.to_string_lossy().to_string())
+        .filter(|part| !part.is_empty())
+        .unwrap_or_else(|| path.clone());
+    match std::fs::metadata(named) {
+        Ok(metadata) => {
+            let modified_ms = metadata
+                .modified()
+                .ok()
+                .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|since| since.as_millis() as u64)
+                .unwrap_or(0);
+            FileStamp {
+                exists: true,
+                modified_ms,
+                size: metadata.len(),
+                name,
+            }
+        }
+        Err(_) => FileStamp {
+            exists: false,
+            modified_ms: 0,
+            size: 0,
+            name,
+        },
+    }
+}
+
 fn settings_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_data_dir().map_err(|error| error.to_string())?;
     std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
@@ -326,6 +432,9 @@ pub fn run() {
             record_observation,
             load_observations,
             forget_observations,
+            load_tasks,
+            save_tasks,
+            file_stamp,
             quit_app
         ])
         .run(tauri::generate_context!())

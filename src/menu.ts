@@ -12,11 +12,13 @@ import { CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu } from '@tau
 import { COLOURWAYS, type ColourId } from './colours';
 import { PERSONALITIES, type Personality } from './personality';
 import { SIZE_OPTIONS, type WispSize } from './size';
+import { DURATIONS } from './tasks';
 
 export interface WispMenuOptions {
   readonly onColour: (colour: ColourId) => void;
   readonly onPersonality: (personality: Personality) => void;
   readonly onSize: (size: WispSize) => void;
+  readonly onTimer: (minutes: number) => void;
   readonly onToggleStartup: () => void;
   readonly onOpenSettings: () => void;
   readonly onQuit: () => void;
@@ -78,6 +80,25 @@ export async function createWispMenu(options: WispMenuOptions): Promise<WispMenu
     action: () => options.onOpenSettings(),
   });
 
+  // The common case is a short timer with nothing to say, so it takes two clicks
+  // and never opens a window. Anything with words of its own, and anything he is
+  // watching, lives in the Reminders tab where there is room to type.
+  const timers = await Promise.all(
+    DURATIONS.map(async (duration) =>
+      MenuItem.new({
+        id: `timer:${duration.minutes}`,
+        text: duration.minutes === 60 ? '1 hour' : `${duration.minutes} minutes`,
+        action: () => options.onTimer(duration.minutes),
+      }),
+    ),
+  );
+
+  const remindMenu = await Submenu.new({
+    id: 'remind',
+    text: 'Remind me',
+    items: timers,
+  });
+
   const belowSettings = await PredefinedMenuItem.new({ item: 'Separator' });
   const aboveColours = await PredefinedMenuItem.new({ item: 'Separator' });
   const aboveSizes = await PredefinedMenuItem.new({ item: 'Separator' });
@@ -108,8 +129,9 @@ export async function createWispMenu(options: WispMenuOptions): Promise<WispMenu
     items: [
       settingsItem,
       belowSettings,
-      ...personalities.map((entry) => entry.item),
+      remindMenu,
       aboveColours,
+      ...personalities.map((entry) => entry.item),
       ...colours.map((entry) => entry.item),
       aboveSizes,
       sizeMenu,
