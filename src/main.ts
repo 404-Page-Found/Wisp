@@ -65,6 +65,9 @@ const POKE_LINES: readonly { readonly text: string; readonly expression: Express
 /** Within this, he was just here, so opening again is not worth a hello. */
 const RECENT_MS = 10 * 60 * 1000;
 
+/** How long to wait before trying his menu again after it failed to build. */
+const MENU_RETRY_MS = 4000;
+
 /** How often he takes a walk along the edge of the screen he is sitting on. */
 const EDGE_WALK_DELAY_MS: readonly [number, number] = [90_000, 200_000];
 
@@ -102,6 +105,25 @@ async function boot(): Promise<void> {
   // Before the question, so the cards are drawn in the colour Page already has.
   wisp.setColour(settings.colour);
 
+  /**
+   * Say something with a face to go with it. The face comes down with the line,
+   * and a line that replaces another leaves the newer face alone.
+   *
+   * Declared up here because the menu's failure path needs it: a menu that will
+   * not build has to be able to say so out loud.
+   */
+  let speech = 0;
+  async function speak(
+    text: string,
+    expression: Expression = 'happy',
+    options: { sticky?: boolean } = {},
+  ): Promise<void> {
+    const token = ++speech;
+    wisp.setExpression(expression);
+    await bubble.say(text, options);
+    if (token === speech) wisp.setExpression(null);
+  }
+
   // Everything about where he sits happens before the first frame shows, so he
   // never appears in the middle of the screen and then jumps to his spot. The
   // resize centres the window, so the saved spot is restored afterwards rather
@@ -116,26 +138,46 @@ async function boot(): Promise<void> {
 
   document.body.classList.add('is-ready');
 
-  // Read before the recorder starts, so "back to Code" means the app he saw last
-  // time rather than the one he is about to see now.
-  const opening = await openingLine();
-  if (opening) {
-    window.setTimeout(() => void speak(opening.text, opening.expression), GREETING_DELAY_MS);
-  }
-
-  // Declared before any handler that reads it: the handlers below are
-  // registered first and the menu is built later, so a right-click in between
-  // finds null (nothing to show yet) rather than an uninitialised binding.
+  // His menu comes before anything optional, and the right-click handler is
+  // attached before the menu exists. It used to be built at the end of this
+  // function, so one throw in any of the steps in between left the menu null and
+  // a right-click fell through to the webview's own menu (Back, Refresh, Save
+  // as). Nothing below can take it down now.
   let menu: WispMenu | null = null;
+  let menuFailure: unknown = null;
+  let menuFailureSaid = false;
+  let menuAttemptedAt = 0;
 
-  // Registered before the menu is built: building it is asynchronous, and a
-  // drag or a right-click in that window would otherwise be ignored.
   document.addEventListener('contextmenu', (event) => {
-    // Outside Tauri there is no native menu to show, so leave the browser's.
-    if (!menu) return;
+    // In a plain browser there is no native menu to show, so leave the page's.
+    if (!isTauri()) return;
+    // The webview's menu is never what Page wants on the pet, so it is stopped
+    // whether or not his own menu came up.
     event.preventDefault();
     void openMenu();
   });
+
+  if (!(await buildMenu())) {
+    window.setTimeout(() => {
+      if (menuFailure !== null && !menuFailureSaid) {
+        menuFailureSaid = true;
+        void speak(`My menu did not open. ${describe(menuFailure)}`, 'sleepy');
+      }
+    }, GREETING_DELAY_MS);
+  }
+
+  // Read before the recorder starts, so "Back to Code." means the app he saw
+  // last time rather than the one he is about to see now.
+  try {
+    const opening = await openingLine();
+    if (opening) {
+      window.setTimeout(() => void speak(opening.text, opening.expression), GREETING_DELAY_MS);
+    }
+  } catch (error) {
+    // He still says hello; the record is a nicety, the greeting is not.
+    console.error('Wisp could not work out what to say', error);
+    window.setTimeout(() => void speak(greeting(), 'happy'), GREETING_DELAY_MS);
+  }
 
   motionPreference.addEventListener('change', (event) => wisp.setReducedMotion(event.matches));
 
@@ -189,47 +231,26 @@ async function boot(): Promise<void> {
 
   // The app Page is working in, which is the app only: no titles, no file names.
   // Where it cannot be read, nothing happens at all.
-  const focus = watchActiveApp((app) => {
-    void rememberApp(app);
-    wisp.reactToFocus();
-  });
-  window.addEventListener('pagehide', () => focus.dispose(), { once: true });
+  let focus: { dispose(): void } | null = null;
+  try {
+    focus = watchActiveApp((app) => {
+      void rememberApp(app);
+      wisp.reactToFocus();
+    });
+    window.addEventListener('pagehide', () => focus?.dispose(), { once: true });
+  } catch (error) {
+    console.error('Wisp could not watch the app you are in', error);
+  }
 
   if (isTauri()) {
-    await listen<Settings>(SETTINGS_EVENT, (event) => void applyIncoming(event.payload));
+    try {
+      await listen<Settings>(SETTINGS_EVENT, (event) => void applyIncoming(event.payload));
+    } catch (error) {
+      console.error('Wisp could not listen for a change from the settings window', error);
+    }
   }
 
   scheduleEdgeWalk();
-
-  try {
-    menu = await createWispMenu({
-      onColour: (next) => void applyColour(next),
-      onPersonality: (next) => void applyPersonality(next),
-      onSize: (next) => void applySize(next),
-      onTimer: (minutes) => void addTimer(minutes),
-      onToggleStartup: () => void toggleStartup(),
-      onOpenSettings: () => void openSettings(),
-      onQuit: () => void quit(),
-    });
-  } catch (error) {
-    console.error('Wisp could not build its menu', error);
-  }
-
-  /**
-   * Say something with a face to go with it. The face comes down with the line,
-   * and a line that replaces another leaves the newer face alone.
-   */
-  let speech = 0;
-  async function speak(
-    text: string,
-    expression: Expression = 'happy',
-    options: { sticky?: boolean } = {},
-  ): Promise<void> {
-    const token = ++speech;
-    wisp.setExpression(expression);
-    await bubble.say(text, options);
-    if (token === speech) wisp.setExpression(null);
-  }
 
   /**
    * The small things he is holding: reminders, timers, and whatever he is
@@ -442,7 +463,45 @@ async function boot(): Promise<void> {
     await emit(SETTINGS_EVENT, settings);
   }
 
+  /**
+   * Build his menu. Tried again on a right-click if it did not come up, at most
+   * once every few seconds: a menu that fails to build leaves the quick path
+   * dead, so a retry is worth more than remembering the failure.
+   */
+  async function buildMenu(): Promise<boolean> {
+    if (menu) return true;
+    const now = Date.now();
+    if (now - menuAttemptedAt < MENU_RETRY_MS) return false;
+    menuAttemptedAt = now;
+    try {
+      menu = await createWispMenu({
+        onColour: (next) => void applyColour(next),
+        onPersonality: (next) => void applyPersonality(next),
+        onSize: (next) => void applySize(next),
+        onTimer: (minutes) => void addTimer(minutes),
+        onToggleStartup: () => void toggleStartup(),
+        onOpenSettings: () => void openSettings(),
+        onQuit: () => void quit(),
+      });
+      return true;
+    } catch (error) {
+      menuFailure = error;
+      console.error('Wisp could not build his menu', error);
+      return false;
+    }
+  }
+
   async function openMenu(): Promise<void> {
+    if (!(await buildMenu())) {
+      // Never a dead right-click: if the menu will not come up, the window it
+      // would have opened is the next best thing, and the reason is said once.
+      if (menuFailure !== null && !menuFailureSaid) {
+        menuFailureSaid = true;
+        void speak(`My menu did not open. ${describe(menuFailure)}`, 'sleepy');
+      }
+      await openSettings();
+      return;
+    }
     if (!menu) return;
     try {
       await menu.open({
@@ -542,6 +601,12 @@ function greeting(): string {
   if (hour < 12) return 'Morning.';
   if (hour < 18) return 'Afternoon.';
   return 'Evening.';
+}
+
+function describe(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  const text = String(error);
+  return text.length > 0 ? text : 'no reason given';
 }
 
 function must(id: string): HTMLElement {
