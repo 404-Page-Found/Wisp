@@ -337,10 +337,10 @@ fn show_settings(app: &tauri::AppHandle, tab: Option<&str>) {
 /// without this the only way to quit him would be Task Manager. The tray is the
 /// small door that is always there: the settings window, either page, and Quit.
 fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
-    let settings = MenuItemBuilder::with_id("settings", "Settings\u{2026}").build(app)?;
-    let knows = MenuItemBuilder::with_id("knows", "What Wisp knows").build(app)?;
-    let reminders = MenuItemBuilder::with_id("reminders", "Reminders").build(app)?;
-    let quit = MenuItemBuilder::with_id("quit", "Quit Wisp").build(app)?;
+    let settings = MenuItemBuilder::with_id("tray-settings", "Settings\u{2026}").build(app)?;
+    let knows = MenuItemBuilder::with_id("tray-knows", "What Wisp knows").build(app)?;
+    let reminders = MenuItemBuilder::with_id("tray-reminders", "Reminders").build(app)?;
+    let quit = MenuItemBuilder::with_id("tray-quit", "Quit Wisp").build(app)?;
 
     let menu = MenuBuilder::new(app)
         .item(&settings)
@@ -357,10 +357,10 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
         // expected; a left click is "where are you?" and brings the window up.
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
-            "settings" => show_settings(app, Some("settings")),
-            "knows" => show_settings(app, Some("knows")),
-            "reminders" => show_settings(app, Some("reminders")),
-            "quit" => app.exit(0),
+            "tray-settings" => show_settings(app, Some("settings")),
+            "tray-knows" => show_settings(app, Some("knows")),
+            "tray-reminders" => show_settings(app, Some("reminders")),
+            "tray-quit" => app.exit(0),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
