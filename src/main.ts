@@ -7,7 +7,7 @@ import { emit, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { createBubble } from './bubble';
 import { characterSvg } from './character';
-import { cancelEdgeWalk, walkAlongEdge } from './edges';
+import { cancelEdgeWalk, walkAcross, walkAlongEdge } from './edges';
 import { watchActiveApp } from './focus';
 import {
   appLabel,
@@ -67,6 +67,9 @@ const RECENT_MS = 10 * 60 * 1000;
 
 /** How often he takes a walk along the edge of the screen he is sitting on. */
 const EDGE_WALK_DELAY_MS: readonly [number, number] = [90_000, 200_000];
+
+/** How often he strolls somewhere else on the desktop. */
+const WANDER_DELAY_MS: readonly [number, number] = [55_000, 120_000];
 
 /** How the pet and the settings window tell each other about a change. */
 const SETTINGS_EVENT = 'wisp:settings';
@@ -200,6 +203,7 @@ async function boot(): Promise<void> {
   }
 
   scheduleEdgeWalk();
+  scheduleWander();
 
   try {
     menu = await createWispMenu({
@@ -382,6 +386,40 @@ async function boot(): Promise<void> {
       return { text: `Back to ${appLabel(learned.lastApp)}.`, expression: 'curious' };
     }
     return { text: greeting(), expression: 'happy' };
+  }
+
+  /**
+   * A stroll somewhere else on the desktop, now and then: the window moves, not
+   * just the drawing inside it, which is what makes him a thing on the screen
+   * rather than a picture in a box. Same guards as the edge walk, because moving
+   * the window is the biggest thing he does.
+   */
+  let wanderTimer: number | null = null;
+
+  function scheduleWander(): void {
+    if (!isTauri() || wanderTimer !== null) return;
+    const [min, max] = WANDER_DELAY_MS;
+    wanderTimer = window.setTimeout(() => {
+      wanderTimer = null;
+      void wander();
+    }, min + Math.random() * (max - min));
+  }
+
+  async function wander(): Promise<void> {
+    try {
+      const willing =
+        settings.personality === 'lively' && !motionPreference.matches && wisp.canWander();
+      if (!willing) return;
+      await walkAcross({
+        onStart: (direction) => wisp.startWalk(direction),
+        onEnd: () => wisp.endWalk(),
+        onBump: (direction) => wisp.bumpEdge(direction),
+      });
+    } catch (error) {
+      console.error('Wisp could not stroll anywhere', error);
+    } finally {
+      scheduleWander();
+    }
   }
 
   async function placeWindow(): Promise<void> {
