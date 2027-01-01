@@ -4,6 +4,8 @@ Wisp is a small desktop companion built with Tauri 2 and TypeScript. It is a fra
 
 The character is drawn in code (inline SVG plus CSS animation), so it changes colour instantly and never reloads an image. The seven illustrations in `assets/mascot/` are the source art the vector character was matched to.
 
+Where it is going is in [ROADMAP.md](ROADMAP.md).
+
 ## Requirements
 
 Install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your operating system, including Rust and the platform's desktop dependencies. Node.js and npm are also required.
