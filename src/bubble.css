@@ -32,7 +32,7 @@
   /* A block, so a sample balloon can be a <span> and still wrap its own text. */
   display: block;
   position: relative;
-  padding: 7px 10px;
+  padding: clamp(5px, 4.8vw, 7px) clamp(7px, 6.8vw, 10px);
   /* Sized by the bubble it sits in, which is what knows the window size. */
   font-size: inherit;
   line-height: 1.3;
