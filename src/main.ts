@@ -376,10 +376,15 @@ async function boot(): Promise<void> {
     const item = ACTION_ITEMS.find((entry) => entry.id === id);
     if (!item) return;
     if (!mayDo(settings, item.setting)) {
+      // Written down as well as said: the record is where a refusal can be
+      // looked at afterwards, and "nothing happened" is the hardest report to
+      // act on.
+      await recordAction(id, 'not done: switched off in his settings');
       void speak('That one is switched off in my settings.', 'sleepy');
       return;
     }
     if (item.asksFirst && !(await askFirst(item.label.replace('\u2026', '')))) {
+      await recordAction(id, 'not done: he said no');
       void speak('Left it.', 'sleepy');
       return;
     }
