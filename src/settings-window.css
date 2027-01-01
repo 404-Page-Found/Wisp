@@ -680,9 +680,16 @@ body { overflow: hidden; }
 
 .act__body {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+}
+
+/* The row can hold a Try button as well as the switch, so nothing in it wraps. */
+.act .button {
+  flex: none;
+  white-space: nowrap;
 }
 
 .act__name {

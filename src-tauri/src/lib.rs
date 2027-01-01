@@ -574,44 +574,92 @@ mod platform {
     /// A screenshot of the primary screen, saved to Pictures.
     ///
     /// PowerShell is part of Windows, so this needs no dependency and adds no
-    /// network code: the image is written to Page's own Pictures folder and the
-    /// path comes back to be said out loud and logged.
+    /// network code. The script is deliberately defensive, because every way it
+    /// can fail has to come back as a sentence Page can read rather than as a
+    /// silent nothing: the Pictures folder is checked and made if it is missing
+    /// (a redirected OneDrive Pictures that was never created is the usual
+    /// culprit), the image format is stated rather than guessed from the
+    /// extension, and the file is checked for afterwards.
     fn screenshot() -> Result<String, String> {
         let script = concat!(
-            "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; ",
-            "$b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; ",
-            "$bmp=New-Object System.Drawing.Bitmap $b.Width,$b.Height; ",
-            "$g=[System.Drawing.Graphics]::FromImage($bmp); ",
-            "$g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); ",
-            "$p=Join-Path ([Environment]::GetFolderPath('MyPictures')) ",
-            "('wisp-'+(Get-Date -Format yyyyMMdd-HHmmss)+'.png'); ",
-            "$bmp.Save($p); Write-Output $p"
+            "$ErrorActionPreference = 'Stop'; ",
+            "Add-Type -AssemblyName System.Windows.Forms; ",
+            "Add-Type -AssemblyName System.Drawing; ",
+            "$dir = Join-Path $env:USERPROFILE 'Pictures'; ",
+            "if (-not (Test-Path -LiteralPath $dir)) { ",
+            "  $dir = $env:TEMP ",
+            "} ",
+            "if (-not (Test-Path -LiteralPath $dir)) { throw 'no folder to save into' } ",
+            "$file = Join-Path $dir ('wisp-' + (Get-Date -Format yyyyMMdd-HHmmss) + '.png'); ",
+            "$bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; ",
+            "if ($bounds.Width -le 0 -or $bounds.Height -le 0) { throw 'the screen would not say how big it is' } ",
+            "$bmp = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height; ",
+            "$graphics = [System.Drawing.Graphics]::FromImage($bmp); ",
+            "try { ",
+            "  $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size); ",
+            "  $bmp.Save($file, [System.Drawing.Imaging.ImageFormat]::Png) ",
+            "} finally { ",
+            "  $graphics.Dispose(); $bmp.Dispose() ",
+            "} ",
+            "if (-not (Test-Path -LiteralPath $file)) { throw 'the image was not written' } ",
+            "Write-Output $file"
         );
+
         let output = std::process::Command::new("powershell")
             .args([
                 "-NoProfile",
                 "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
                 "-WindowStyle",
                 "Hidden",
                 "-Command",
                 script,
             ])
             .output()
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| format!("PowerShell would not start: {error}"))?;
+
         if !output.status.success() {
-            let reason = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let reason = first_useful_line(&stderr);
             return Err(if reason.is_empty() {
-                "the screenshot failed".to_string()
+                "the screenshot failed and said nothing about why".to_string()
             } else {
                 reason
             });
         }
-        let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+
+        // PowerShell writes warnings and progress to stdout too, so the path is
+        // the last line that looks like one rather than the whole of stdout.
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let path = stdout
+            .lines()
+            .rev()
+            .map(str::trim)
+            .find(|line| line.to_ascii_lowercase().ends_with(".png"))
+            .unwrap_or("")
+            .to_string();
+
         if path.is_empty() {
-            Err("the screenshot did not say where it went".to_string())
-        } else {
-            Ok(format!("saved a screenshot to {path}"))
+            return Err("the screenshot ran but did not say where it went".to_string());
         }
+        if !std::path::Path::new(&path).exists() {
+            return Err(format!("the screenshot said it saved {path} but it is not there"));
+        }
+        Ok(format!("saved a screenshot to {path}"))
+    }
+
+    /// The first line of an error that says something, without the PowerShell
+    /// noise of position markers and empty lines around it.
+    fn first_useful_line(text: &str) -> String {
+        text.lines()
+            .map(str::trim)
+            .find(|line| {
+                !line.is_empty() && !line.starts_with('+') && !line.starts_with("At line:")
+            })
+            .unwrap_or("")
+            .trim_start_matches("Exception: ")
+            .to_string()
     }
 
     #[link(name = "kernel32")]

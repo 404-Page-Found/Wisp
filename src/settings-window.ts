@@ -186,7 +186,25 @@ async function boot(): Promise<void> {
     toggle.addEventListener('click', () =>
       void update({ [family.setting]: !settings[family.setting] }),
     );
-    row.append(body, toggle);
+    // A way to run the action from here as well as from the menu: if one path
+    // works and the other does not, that is the difference worth knowing.
+    const tries: Record<string, string> = {
+      actionMedia: 'media',
+      actionVolume: 'volume-up',
+      actionScreenshot: 'screenshot',
+    };
+    const action = tries[family.setting];
+    if (action !== undefined) {
+      const tryIt = document.createElement('button');
+      tryIt.type = 'button';
+      tryIt.className = 'button';
+      tryIt.textContent = 'Try it';
+      tryIt.setAttribute('aria-label', `Try ${family.name}`);
+      tryIt.addEventListener('click', () => void tryAction(action, tryIt));
+      row.append(body, tryIt, toggle);
+    } else {
+      row.append(body, toggle);
+    }
     actionFamilies.append(row);
     familyToggles.set(family.setting, toggle);
   }
@@ -521,6 +539,38 @@ async function boot(): Promise<void> {
     if (startup === null) return;
     startup = await setStartsAtLogin(!startup);
     renderStartup();
+  }
+
+  /**
+   * The screenshot is the one action that asks first, so its Try button asks
+   * here too: one press arms it, a second within five seconds takes it. That is
+   * the same two-press shape as Forget everything, and the same rule the menu
+   * follows with a click on him.
+   */
+  let armed: { action: string; button: HTMLButtonElement; timer: number } | null = null;
+
+  async function tryAction(action: string, button: HTMLButtonElement): Promise<void> {
+    if (action !== 'screenshot') {
+      await runAction(action);
+      return;
+    }
+    if (armed !== null && armed.action === action) {
+      window.clearTimeout(armed.timer);
+      armed = null;
+      button.textContent = 'Try it';
+      await runAction(action);
+      return;
+    }
+    if (armed !== null) {
+      window.clearTimeout(armed.timer);
+      armed.button.textContent = 'Try it';
+    }
+    button.textContent = 'Tap again to take it';
+    const timer = window.setTimeout(() => {
+      armed = null;
+      button.textContent = 'Try it';
+    }, 5000);
+    armed = { action, button, timer };
   }
 
   /** Open is live only when the switch is on and there is a path to open. */

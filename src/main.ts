@@ -373,13 +373,30 @@ async function boot(): Promise<void> {
    * whether it is one he asks about first.
    */
   async function runAction(id: string): Promise<void> {
+    try {
+      await doAction(id);
+    } catch (error) {
+      // A menu item that fails silently is the worst kind of bug: nothing
+      // happens and there is nothing to report. Whatever went wrong is said.
+      const reason = describe(error);
+      await recordAction(id, `broke: ${reason}`);
+      void speak(`Something went wrong. ${reason}`, 'sleepy');
+    }
+  }
+
+  async function doAction(id: string): Promise<void> {
     const item = ACTION_ITEMS.find((entry) => entry.id === id);
     if (!item) return;
     if (!mayDo(settings, item.setting)) {
+      // Written down as well as said: the record is where a refusal can be
+      // looked at afterwards, and "nothing happened" is the hardest report to
+      // act on.
+      await recordAction(id, 'not done: switched off in his settings');
       void speak('That one is switched off in my settings.', 'sleepy');
       return;
     }
     if (item.asksFirst && !(await askFirst(item.label.replace('\u2026', '')))) {
+      await recordAction(id, 'not done: he said no');
       void speak('Left it.', 'sleepy');
       return;
     }
