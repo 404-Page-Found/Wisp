@@ -28,13 +28,12 @@ export interface Settings {
   readonly windowTitles: boolean;
   /** The deeper rung: what is in his files. Off unless Page says so. */
   readonly fileContents: boolean;
-  /** Whether he may do things at all, and which of the named actions. All off
-   * unless Page has switched them on. */
+  /** The one master switch: whether he may do things at all. Off unless Page
+   * has switched it on. Every action is governed by it, and by the always-ask
+   * list. */
   readonly allowActions: boolean;
-  readonly actionOpen: boolean;
-  readonly actionMedia: boolean;
-  readonly actionVolume: boolean;
-  readonly actionScreenshot: boolean;
+  /** Shows the diagnostics panel. Off unless Page turns it on. */
+  readonly developerMode: boolean;
   /** Top-left of the window in physical pixels, or null until he has been moved. */
   readonly position: WindowPosition | null;
 }
@@ -49,10 +48,7 @@ interface StoredSettings {
   readonly windowTitles?: unknown;
   readonly fileContents?: unknown;
   readonly allowActions?: unknown;
-  readonly actionOpen?: unknown;
-  readonly actionMedia?: unknown;
-  readonly actionVolume?: unknown;
-  readonly actionScreenshot?: unknown;
+  readonly developerMode?: unknown;
   readonly position?: unknown;
 }
 
@@ -75,12 +71,7 @@ export async function loadSettings(): Promise<Settings> {
   const windowTitles = [fallback?.windowTitles, stored?.windowTitles].some((value) => value === true);
   const fileContents = [fallback?.fileContents, stored?.fileContents].some((value) => value === true);
   const allowActions = [fallback?.allowActions, stored?.allowActions].some((value) => value === true);
-  const actionOpen = [fallback?.actionOpen, stored?.actionOpen].some((value) => value === true);
-  const actionMedia = [fallback?.actionMedia, stored?.actionMedia].some((value) => value === true);
-  const actionVolume = [fallback?.actionVolume, stored?.actionVolume].some((value) => value === true);
-  const actionScreenshot = [fallback?.actionScreenshot, stored?.actionScreenshot].some(
-    (value) => value === true,
-  );
+  const developerMode = [fallback?.developerMode, stored?.developerMode].some((value) => value === true);
   const position = [fallback?.position, stored?.position].find(isWindowPosition) ?? null;
   return {
     colour,
@@ -92,10 +83,7 @@ export async function loadSettings(): Promise<Settings> {
     windowTitles,
     fileContents,
     allowActions,
-    actionOpen,
-    actionMedia,
-    actionVolume,
-    actionScreenshot,
+    developerMode,
     position,
   };
 }

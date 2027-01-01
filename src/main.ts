@@ -84,6 +84,17 @@ const TASKS_EVENT = 'wisp:tasks';
 /** How the settings window asks him to say something, since the voice is his. */
 const SAY_EVENT = 'wisp:say';
 
+/**
+ * The hidden diagnostic in the settings window: it asks for one action to be
+ * run, through the same path a request will take, so the switches, the asking
+ * and the record all apply. Not a feature; there is no user-facing way to fire
+ * an action any more, because the model is the one that will ask.
+ */
+const TRY_EVENT = 'wisp:try-action';
+
+/** And how the result of that diagnostic comes back to be shown there. */
+const RESULT_EVENT = 'wisp:action-result';
+
 /** How long he waits to be clicked before an asked-first action lapses. */
 const CONSENT_MS = 20_000;
 
@@ -270,6 +281,9 @@ async function boot(): Promise<void> {
     try {
       await listen<Settings>(SETTINGS_EVENT, (event) => void applyIncoming(event.payload));
       await listen<string>(SAY_EVENT, (event) => void speak(event.payload, 'happy'));
+      await listen<{ id: string; target?: string }>(TRY_EVENT, (event) =>
+        void runAction(event.payload.id, event.payload.target),
+      );
     } catch (error) {
       console.error('Wisp could not listen for a change from the settings window', error);
     }
@@ -372,43 +386,51 @@ async function boot(): Promise<void> {
    * operation, so the only judgement here is whether Page has allowed it and
    * whether it is one he asks about first.
    */
-  async function runAction(id: string): Promise<void> {
+  async function runAction(id: string, target?: string): Promise<void> {
+    let said = '';
     try {
-      await doAction(id);
+      said = await doAction(id, target);
     } catch (error) {
-      // A menu item that fails silently is the worst kind of bug: nothing
+      // A failure that speaks is the worst kind of bug to leave: nothing
       // happens and there is nothing to report. Whatever went wrong is said.
       const reason = describe(error);
       await recordAction(id, `broke: ${reason}`);
-      void speak(`Something went wrong. ${reason}`, 'sleepy');
+      said = `Something went wrong. ${reason}`;
+      void speak(said, 'sleepy');
     }
+    if (isTauri() && said !== '') await emit(RESULT_EVENT, { id, text: said });
   }
 
-  async function doAction(id: string): Promise<void> {
+  async function doAction(id: string, target?: string): Promise<string> {
     const item = ACTION_ITEMS.find((entry) => entry.id === id);
-    if (!item) return;
-    if (!mayDo(settings, item.setting)) {
+    if (!item) return '';
+    if (!mayDo(settings)) {
       // Written down as well as said: the record is where a refusal can be
       // looked at afterwards, and "nothing happened" is the hardest report to
       // act on.
       await recordAction(id, 'not done: switched off in his settings');
-      void speak('That one is switched off in my settings.', 'sleepy');
-      return;
+      const off = 'That one is switched off in my settings.';
+      void speak(off, 'sleepy');
+      return off;
     }
     if (item.asksFirst && !(await askFirst(item.label.replace('\u2026', '')))) {
       await recordAction(id, 'not done: he said no');
-      void speak('Left it.', 'sleepy');
-      return;
+      const left = 'Left it.';
+      void speak(left, 'sleepy');
+      return left;
     }
     wisp.setDriving(true);
     try {
-      const said = await performAction(id);
+      const said = await performAction(id, target);
       await recordAction(id, said);
       void speak(said, 'happy');
+      return said;
     } catch (error) {
       const reason = describe(error);
       await recordAction(id, `failed: ${reason}`);
-      void speak(`That did not work. ${reason}`, 'sleepy');
+      const sorry = `That did not work. ${reason}`;
+      void speak(sorry, 'sleepy');
+      return sorry;
     } finally {
       // Long enough to be seen even when the action itself is instant.
       window.setTimeout(() => wisp.setDriving(false), 1200);
@@ -608,7 +630,6 @@ async function boot(): Promise<void> {
         onPersonality: (next) => void applyPersonality(next),
         onSize: (next) => void applySize(next),
         onTimer: (minutes) => void addTimer(minutes),
-      onAction: (action) => void runAction(action),
         onToggleStartup: () => void toggleStartup(),
         onOpenSettings: () => void openSettings(),
         onQuit: () => void quit(),

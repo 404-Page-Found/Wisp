@@ -76,7 +76,7 @@
             <div class="segmented" id="theme-options"></div>
           </section>
 
-          <section class="field field--last">
+          <section class="field">
             <h2 class="field__title">Startup</h2>
             <div class="row">
               <span class="row__label">Start at login</span>
@@ -91,6 +91,27 @@
                 <i aria-hidden="true"></i>
               </button>
             </div>
+          </section>
+
+          <section class="field field--last">
+            <h2 class="field__title">Developer mode</h2>
+            <div class="row">
+              <span class="row__label">Developer mode</span>
+              <button
+                class="toggle"
+                id="dev-toggle"
+                type="button"
+                role="switch"
+                aria-checked="false"
+                aria-label="Developer mode"
+              >
+                <i aria-hidden="true"></i>
+              </button>
+            </div>
+            <p class="note">
+              Shows a diagnostics panel on the What he can do tab: a way to fire one action for
+              testing, through the same switch, asking and record as always. Off by default.
+            </p>
           </section>
         </div>
 
@@ -260,19 +281,30 @@
           <section class="field field--last">
             <h2 class="field__title">Things he can do</h2>
             <div id="action-families"></div>
-            <div class="add" style="margin-top: 10px">
+            <p class="note">
+              Nothing on this page fires an action. When he asks for one himself, it is checked
+              against the switch above, and a screenshot is asked about first.
+            </p>
+          </section>
+
+          <section class="field field--last" id="diagnostics" hidden>
+            <h2 class="field__title">Diagnostics</h2>
+            <p class="note">
+              Not a feature: a way to fire one action through the same path he uses, so the
+              switch, the asking and the record all apply. Turn off Developer mode to hide it.
+            </p>
+            <div id="diagnostic-buttons" class="diag"></div>
+            <div class="add">
               <input
                 class="input"
-                id="open-path"
+                id="diag-open-path"
                 type="text"
                 placeholder="A file, a folder or an app to open"
                 aria-label="A file, a folder or an app to open"
               />
-              <button class="button" id="open-go" type="button" disabled>Open</button>
+              <button class="button" id="diag-open-go" type="button">Open</button>
             </div>
-            <p class="note">
-              He opens exactly the path you give him. He does not go looking for anything.
-            </p>
+            <p class="note" id="diag-result" role="status"></p>
           </section>
         </div>
 

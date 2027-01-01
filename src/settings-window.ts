@@ -18,7 +18,7 @@ import { getVersion } from '@tauri-apps/api/app';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { ACTION_FAMILIES, loadActions, performAction, recordAction, whenLabel } from './actions';
+import { ACTION_FAMILIES, ACTION_ITEMS, loadActions, whenLabel } from './actions';
 import { BUBBLE_STYLES, type BubbleStyle } from './bubble';
 import { decorativeCharacterSvg } from './character';
 import { COLOURWAYS, paletteFor, type ColourId } from './colours';
@@ -58,6 +58,12 @@ const SETTINGS_EVENT = 'wisp:settings';
 
 /** The same, for the reminders, timers and watches either window can change. */
 const TASKS_EVENT = 'wisp:tasks';
+
+/** The hidden diagnostic: asks the pet to run one action through his own path. */
+const TRY_EVENT = 'wisp:try-action';
+
+/** And the answer to that, so it can be shown here as well as in his bubble. */
+const RESULT_EVENT = 'wisp:action-result';
 
 type PageId = 'settings' | 'knows' | 'reminders' | 'actions';
 
@@ -102,9 +108,13 @@ async function boot(): Promise<void> {
   const watchPath = must('watch-path') as HTMLInputElement;
   const watchAdd = must('watch-add') as HTMLButtonElement;
   const actionsToggle = must('actions-toggle');
+  const devToggle = must('dev-toggle');
   const actionFamilies = must('action-families');
-  const openPath = must('open-path') as HTMLInputElement;
-  const openGo = must('open-go') as HTMLButtonElement;
+  const diagnostics = must('diagnostics');
+  const diagnosticButtons = must('diagnostic-buttons');
+  const diagOpenPath = must('diag-open-path') as HTMLInputElement;
+  const diagOpenGo = must('diag-open-go') as HTMLButtonElement;
+  const diagResult = must('diag-result');
   const actionsLog = must('actions-log');
 
   /** Which tab is open, so a refresh only redraws the page Page can see. */
@@ -163,7 +173,6 @@ async function boot(): Promise<void> {
 
   // The catalogue is drawn from the one list in src/actions.ts, so the page and
   // the menu can never disagree about what he can do.
-  const familyToggles = new Map<string, HTMLButtonElement>();
   for (const family of ACTION_FAMILIES) {
     const row = document.createElement('div');
     row.className = 'act';
@@ -176,44 +185,33 @@ async function boot(): Promise<void> {
     detail.className = 'act__where';
     detail.textContent = family.detail;
     body.append(name, detail);
-    const toggle = document.createElement('button') as HTMLButtonElement;
-    toggle.type = 'button';
-    toggle.className = 'toggle';
-    toggle.setAttribute('role', 'switch');
-    toggle.setAttribute('aria-checked', 'false');
-    toggle.setAttribute('aria-label', family.name);
-    toggle.innerHTML = '<i aria-hidden="true"></i>';
-    toggle.addEventListener('click', () =>
-      void update({ [family.setting]: !settings[family.setting] }),
-    );
-    // A way to run the action from here as well as from the menu: if one path
-    // works and the other does not, that is the difference worth knowing.
-    const tries: Record<string, string> = {
-      actionMedia: 'media',
-      actionVolume: 'volume-up',
-      actionScreenshot: 'screenshot',
-    };
-    const action = tries[family.setting];
-    if (action !== undefined) {
-      const tryIt = document.createElement('button');
-      tryIt.type = 'button';
-      tryIt.className = 'button';
-      tryIt.textContent = 'Try it';
-      tryIt.setAttribute('aria-label', `Try ${family.name}`);
-      tryIt.addEventListener('click', () => void tryAction(action, tryIt));
-      row.append(body, tryIt, toggle);
-    } else {
-      row.append(body, toggle);
-    }
+    row.append(body);
     actionFamilies.append(row);
-    familyToggles.set(family.setting, toggle);
   }
 
   actionsToggle.addEventListener('click', () => void update({ allowActions: !settings.allowActions }));
-  openPath.addEventListener('input', refreshOpenState);
-  openGo.addEventListener('click', () => void openSomething());
-  openPath.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') void openSomething();
+  devToggle.addEventListener('click', () => void update({ developerMode: !settings.developerMode }));
+  // The diagnostic only exists with Developer mode on. The shortcut folds it
+  // away and back while that is on, and does nothing when it is off.
+  let diagOpen = true;
+  document.addEventListener('keydown', (event) => {
+    if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'd' && settings.developerMode) {
+      event.preventDefault();
+      diagOpen = !diagOpen;
+      diagnostics.hidden = !diagOpen;
+    }
+  });
+  for (const item of ACTION_ITEMS) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'button';
+    button.textContent = item.label.replace('\u2026', '');
+    button.addEventListener('click', () => void tryAction(item.id));
+    diagnosticButtons.append(button);
+  }
+  diagOpenGo.addEventListener('click', () => void tryAction('open', diagOpenPath.value.trim()));
+  diagOpenPath.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') void tryAction('open', diagOpenPath.value.trim());
   });
   reminderText.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') void addReminder();
@@ -249,6 +247,11 @@ async function boot(): Promise<void> {
     await listen<TaskStore>(TASKS_EVENT, (event) => {
       tasks = event.payload;
       if (showing === 'reminders') void renderReminders();
+    });
+    await listen<{ id: string; text: string }>(RESULT_EVENT, (event) => {
+      diagResult.textContent = event.payload.text;
+      if (event.payload.id === 'open') diagOpenPath.value = '';
+      if (showing === 'knows') void renderKnowledge();
     });
     // Hidden rather than closed between visits, so opening it again is instant
     // and the page keeps its state.
@@ -542,72 +545,14 @@ async function boot(): Promise<void> {
   }
 
   /**
-   * The screenshot is the one action that asks first, so its Try button asks
-   * here too: one press arms it, a second within five seconds takes it. That is
-   * the same two-press shape as Forget everything, and the same rule the menu
-   * follows with a click on him.
+   * Fire one action for testing. It goes to the pet, not straight to the
+   * system: the switches, the asking and the record are his, and a diagnostic
+   * that skipped them would be testing something other than what he does.
    */
-  let armed: { action: string; button: HTMLButtonElement; timer: number } | null = null;
-
-  async function tryAction(action: string, button: HTMLButtonElement): Promise<void> {
-    if (action !== 'screenshot') {
-      await runAction(action);
-      return;
-    }
-    if (armed !== null && armed.action === action) {
-      window.clearTimeout(armed.timer);
-      armed = null;
-      button.textContent = 'Try it';
-      await runAction(action);
-      return;
-    }
-    if (armed !== null) {
-      window.clearTimeout(armed.timer);
-      armed.button.textContent = 'Try it';
-    }
-    button.textContent = 'Tap again to take it';
-    const timer = window.setTimeout(() => {
-      armed = null;
-      button.textContent = 'Try it';
-    }, 5000);
-    armed = { action, button, timer };
-  }
-
-  /** Open is live only when the switch is on and there is a path to open. */
-  function refreshOpenState(): void {
-    openGo.disabled =
-      !settings.allowActions || !settings.actionOpen || openPath.value.trim().length === 0;
-  }
-
-  async function openSomething(): Promise<void> {
-    const path = openPath.value.trim();
-    if (path.length === 0) return;
-    await runAction('open', path);
-  }
-
-  /**
-   * Do one action from the settings window. The pet says what happened, because
-   * it is his voice, and the record keeps it either way.
-   */
-  async function runAction(id: string, target?: string): Promise<void> {
-    try {
-      const said = await performAction(id, target);
-      await recordAction(id, said);
-      await say(said);
-      if (id === 'open') openPath.value = '';
-      refreshOpenState();
-      if (showing === 'knows') await renderKnowledge();
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      await recordAction(id, `failed: ${reason}`);
-      await say(`That did not work. ${reason}`);
-    }
-  }
-
-  /** Ask the pet to say a line, since the voice belongs to him. */
-  async function say(text: string): Promise<void> {
+  async function tryAction(id: string, target?: string): Promise<void> {
+    diagResult.textContent = 'Asked Wisp\u2026';
     if (!isTauri()) return;
-    await emit('wisp:say', text);
+    await emit(TRY_EVENT, { id, target: target && target.length > 0 ? target : undefined });
   }
 
   async function showVersion(): Promise<void> {
@@ -651,12 +596,8 @@ async function boot(): Promise<void> {
     titlesToggle.setAttribute('aria-checked', String(settings.windowTitles));
     filesToggle.setAttribute('aria-checked', String(settings.fileContents));
     actionsToggle.setAttribute('aria-checked', String(settings.allowActions));
-    for (const [setting, toggle] of familyToggles) {
-      const on = settings.allowActions && settings[setting as keyof Settings] === true;
-      toggle.setAttribute('aria-checked', String(on));
-      toggle.disabled = !settings.allowActions;
-    }
-    refreshOpenState();
+    devToggle.setAttribute('aria-checked', String(settings.developerMode));
+    diagnostics.hidden = !settings.developerMode || !diagOpen;
   }
 
   function renderStartup(): void {
