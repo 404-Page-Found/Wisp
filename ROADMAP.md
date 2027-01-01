@@ -1,0 +1,90 @@
+# Roadmap
+
+Wisp's plan, agreed with Page on 31 December 2026. It is a shape rather than a
+schedule: a phase is finished when everything in it works, not when a date
+arrives.
+
+## The stack
+
+Tauri 2 and TypeScript, MIT licensed, Windows and macOS equal. Linux comes out of
+the same build and is a bonus, not a promise.
+
+## What Wisp is for
+
+Three things, in the order they matter:
+
+- **Aliveness.** It should feel like something is in there, without ever getting
+  in the way.
+- **Knowing you.** It notices how you work and remembers it, on your terms.
+- **Handoff.** It carries the small things you would otherwise be holding: a
+  reminder, a timer, something to watch.
+
+It talks and emotes both. Every line it says arrives with a face to go with it.
+
+## 1. Foundation
+
+The body, and the plumbing that keeps it on screen.
+
+- A Tauri scaffold and a transparent, frameless window that stays on top
+- The character, drawn in code so it can change colour and size without reloading
+- A bubble for it to speak from
+- Dragging it where you want it
+- Screen-edge behaviour: bumping the edges and walking along them
+
+## 2. Aliveness
+
+The difference between a picture and a pet.
+
+- Idle wandering
+- Reactions: to a poke, to the cursor, to the window you are working in
+- Sleep and wake
+- Thought bubbles, with an expression attached to every line
+- Personality presets, chosen at first run
+
+## 3. Knowing you
+
+The part that makes it yours rather than a generic pet.
+
+- A local memory of observed facts: your hours, the apps you live in, the things
+  you come back to
+- Tiered consent for what it may watch. Time and the active app are free; window
+  titles and file names are opt-in; anything deeper is a deliberate toggle you
+  can revoke
+- A visible "what Wisp knows about you" page
+- Rule-based behaviour, so it never misbehaves offline and never surprises you
+- An LLM for the words and for the learning summaries, never for the behaviour
+- A personality that starts from the preset you picked and shifts as it learns
+
+## 4. Handoff tasks
+
+The reason to leave it running.
+
+- Reminders
+- Timers
+- Watch this: keep an eye on something and say when it changes
+- Quick actions, all of it through the bubble
+
+## 5. Creatures
+
+- More pets
+- Skins
+- Customization
+
+## AI
+
+Bring your own key: the ten most common providers plus a custom endpoint, from
+launch. Everything except the words works with no network at all, just quieter.
+
+## Where this stands
+
+A snapshot of `main` at `29a5e09` on 1 January 2027. The README is the living
+record of what exists; this table is only a reading of it.
+
+| Phase | State |
+| --- | --- |
+| 1. Foundation | Partial. Scaffold, character, drag and poke are in. No bubble, no screen-edge behaviour. |
+| 2. Aliveness | Partial. Wandering, reactions, sleep and wake are in. No bubble; Calm and Lively live in the right-click menu rather than a first-run picker; nothing reacts to the window you are in. |
+| 3. Knowing you | Not started. |
+| 4. Handoff tasks | Not started. |
+| 5. Creatures | Partial. Seven colourways and three sizes. No other pets, no skins. |
+| AI | Not started. Offline works because there is no AI yet. |
