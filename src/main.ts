@@ -373,6 +373,18 @@ async function boot(): Promise<void> {
    * whether it is one he asks about first.
    */
   async function runAction(id: string): Promise<void> {
+    try {
+      await doAction(id);
+    } catch (error) {
+      // A menu item that fails silently is the worst kind of bug: nothing
+      // happens and there is nothing to report. Whatever went wrong is said.
+      const reason = describe(error);
+      await recordAction(id, `broke: ${reason}`);
+      void speak(`Something went wrong. ${reason}`, 'sleepy');
+    }
+  }
+
+  async function doAction(id: string): Promise<void> {
     const item = ACTION_ITEMS.find((entry) => entry.id === id);
     if (!item) return;
     if (!mayDo(settings, item.setting)) {
