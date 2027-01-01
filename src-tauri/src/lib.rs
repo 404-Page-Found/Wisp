@@ -32,6 +32,12 @@ pub struct Settings {
     window_titles: Option<bool>,
     /// The deeper rung: what is in his files. Off unless Page says so.
     file_contents: Option<bool>,
+    /// Whether he may do things at all, and which of the named actions.
+    allow_actions: Option<bool>,
+    action_open: Option<bool>,
+    action_media: Option<bool>,
+    action_volume: Option<bool>,
+    action_screenshot: Option<bool>,
     /// Read leniently: a position that is not two integers is dropped, rather
     /// than taking the whole settings file (colour, personality, size) with it.
     #[serde(default, deserialize_with = "lenient_position")]
@@ -400,6 +406,79 @@ fn active_title() -> Option<String> {
     platform::active_window_title()
 }
 
+/// One thing he did, for the record Page can read back.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActionRecord {
+    /// Unix milliseconds.
+    at: u64,
+    action: String,
+    detail: String,
+}
+
+fn actions_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_data_dir().map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+    Ok(dir.join("actions.jsonl"))
+}
+
+fn read_actions(path: &Path) -> Vec<ActionRecord> {
+    let file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(_) => return Vec::new(),
+    };
+    BufReader::new(file)
+        .lines()
+        .map_while(Result::ok)
+        .filter_map(|line| serde_json::from_str::<ActionRecord>(&line).ok())
+        .collect()
+}
+
+/// Append one action to the record, pruned to the same thirty days as the rest.
+#[tauri::command]
+fn record_action(app: tauri::AppHandle, action: String, detail: String) -> Result<(), String> {
+    let path = actions_path(&app)?;
+    let at = now_ms();
+    let mut line = serde_json::to_string(&ActionRecord { at, action, detail })
+        .map_err(|error| error.to_string())?;
+    line.push('\n');
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+        .map_err(|error| error.to_string())?;
+    file.write_all(line.as_bytes())
+        .map_err(|error| error.to_string())?;
+
+    let kept: Vec<ActionRecord> = read_actions(&path)
+        .into_iter()
+        .filter(|record| record.at + RETENTION_DAYS * DAY_MS >= at)
+        .collect();
+    let mut contents = String::new();
+    for record in &kept {
+        contents.push_str(&serde_json::to_string(record).map_err(|error| error.to_string())?);
+        contents.push('\n');
+    }
+    std::fs::write(&path, contents).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn load_actions(app: tauri::AppHandle) -> Result<Vec<ActionRecord>, String> {
+    let path = actions_path(&app)?;
+    Ok(read_actions(&path))
+}
+
+/// Do one named thing, and answer with a short sentence saying what was done.
+///
+/// The catalogue is deliberately tiny and every arm is a fixed operation: no
+/// coordinates, no screen reading, nothing decided here. The action came from
+/// the catalogue in the settings window, and the caller has already checked that
+/// Page switched it on.
+#[tauri::command]
+fn perform_action(action: String, target: Option<String>) -> Result<String, String> {
+    platform::perform(&action, target.as_deref())
+}
+
 #[tauri::command]
 fn quit_app(app: tauri::AppHandle) {
     app.exit(0);
@@ -418,6 +497,121 @@ mod platform {
         fn GetForegroundWindow() -> *mut c_void;
         fn GetWindowThreadProcessId(window: *mut c_void, process_id: *mut u32) -> u32;
         fn GetWindowTextW(window: *mut c_void, buffer: *mut u16, size: i32) -> i32;
+        fn keybd_event(key: u8, scan: u8, flags: u32, extra: usize);
+    }
+
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn ShellExecuteW(
+            window: *mut c_void,
+            operation: *const u16,
+            file: *const u16,
+            parameters: *const u16,
+            directory: *const u16,
+            show: i32,
+        ) -> *mut c_void;
+    }
+
+    const KEYEVENTF_KEYUP: u32 = 0x0002;
+    const VK_MEDIA_PLAY_PAUSE: u8 = 0xB3;
+    const VK_VOLUME_MUTE: u8 = 0xAD;
+    const VK_VOLUME_DOWN: u8 = 0xAE;
+    const VK_VOLUME_UP: u8 = 0xAF;
+
+    /// One named action, and a sentence saying what happened.
+    pub fn perform(action: &str, target: Option<&str>) -> Result<String, String> {
+        match action {
+            "open" => {
+                let path = target.ok_or_else(|| "there was nothing to open".to_string())?;
+                let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
+                let verb: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
+                let opened = unsafe {
+                    ShellExecuteW(
+                        std::ptr::null_mut(),
+                        verb.as_ptr(),
+                        wide.as_ptr(),
+                        std::ptr::null(),
+                        std::ptr::null(),
+                        1,
+                    )
+                } as isize;
+                // ShellExecuteW answers with a value above 32 when it worked.
+                if opened <= 32 {
+                    Err(format!("Windows would not open {path}"))
+                } else {
+                    Ok(format!("opened {path}"))
+                }
+            }
+            "media" => {
+                tap(VK_MEDIA_PLAY_PAUSE);
+                Ok("sent play/pause".to_string())
+            }
+            "volume-up" => {
+                tap(VK_VOLUME_UP);
+                Ok("turned the volume up".to_string())
+            }
+            "volume-down" => {
+                tap(VK_VOLUME_DOWN);
+                Ok("turned the volume down".to_string())
+            }
+            "volume-mute" => {
+                tap(VK_VOLUME_MUTE);
+                Ok("muted it".to_string())
+            }
+            "screenshot" => screenshot(),
+            other => Err(format!("{other} is not one of his actions")),
+        }
+    }
+
+    /// A press and release of one of the system's own keys.
+    fn tap(key: u8) {
+        unsafe {
+            keybd_event(key, 0, 0, 0);
+            keybd_event(key, 0, KEYEVENTF_KEYUP, 0);
+        }
+    }
+
+    /// A screenshot of the primary screen, saved to Pictures.
+    ///
+    /// PowerShell is part of Windows, so this needs no dependency and adds no
+    /// network code: the image is written to Page's own Pictures folder and the
+    /// path comes back to be said out loud and logged.
+    fn screenshot() -> Result<String, String> {
+        let script = concat!(
+            "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; ",
+            "$b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; ",
+            "$bmp=New-Object System.Drawing.Bitmap $b.Width,$b.Height; ",
+            "$g=[System.Drawing.Graphics]::FromImage($bmp); ",
+            "$g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); ",
+            "$p=Join-Path ([Environment]::GetFolderPath('MyPictures')) ",
+            "('wisp-'+(Get-Date -Format yyyyMMdd-HHmmss)+'.png'); ",
+            "$bmp.Save($p); Write-Output $p"
+        );
+        let output = std::process::Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-Command",
+                script,
+            ])
+            .output()
+            .map_err(|error| error.to_string())?;
+        if !output.status.success() {
+            let reason = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            return Err(if reason.is_empty() {
+                "the screenshot failed".to_string()
+            } else {
+                reason
+            });
+        }
+        let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        if path.is_empty() {
+            Err("the screenshot did not say where it went".to_string())
+        } else {
+            Ok(format!("saved a screenshot to {path}"))
+        }
     }
 
     #[link(name = "kernel32")]
@@ -517,6 +711,77 @@ mod platform {
     pub fn active_window_title() -> Option<String> {
         None
     }
+
+    /// The same named actions, through the tools macOS already has.
+    ///
+    /// `open` and `screencapture` are part of the system, and the volume is one
+    /// AppleScript line. Media keys are the one action not wired up: they need an
+    /// app-specific command or a private API, and a key that silently does
+    /// nothing is worse than saying so.
+    pub fn perform(action: &str, target: Option<&str>) -> Result<String, String> {
+        match action {
+            "open" => {
+                let path = target.ok_or_else(|| "there was nothing to open".to_string())?;
+                run("open", &[path])?;
+                Ok(format!("opened {path}"))
+            }
+            "media" => Err("media keys are not wired up on macOS yet".to_string()),
+            "volume-up" => {
+                run(
+                    "osascript",
+                    &[
+                        "-e",
+                        "set volume output volume ((output volume of (get volume settings)) + 10)",
+                    ],
+                )?;
+                Ok("turned the volume up".to_string())
+            }
+            "volume-down" => {
+                run(
+                    "osascript",
+                    &[
+                        "-e",
+                        "set volume output volume ((output volume of (get volume settings)) - 10)",
+                    ],
+                )?;
+                Ok("turned the volume down".to_string())
+            }
+            "volume-mute" => {
+                run(
+                    "osascript",
+                    &[
+                        "-e",
+                        "set volume output muted (not (output muted of (get volume settings)))",
+                    ],
+                )?;
+                Ok("muted it".to_string())
+            }
+            "screenshot" => {
+                let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
+                let path = format!("{home}/Pictures/wisp-{}.png", super::now_ms());
+                run("screencapture", &["-x", &path])?;
+                Ok(format!("saved a screenshot to {path}"))
+            }
+            other => Err(format!("{other} is not one of his actions")),
+        }
+    }
+
+    fn run(program: &str, args: &[&str]) -> Result<(), String> {
+        let output = std::process::Command::new(program)
+            .args(args)
+            .output()
+            .map_err(|error| error.to_string())?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            let reason = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            Err(if reason.is_empty() {
+                format!("{program} failed")
+            } else {
+                reason
+            })
+        }
+    }
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
@@ -529,6 +794,12 @@ mod platform {
     /// Nor a title, which would only be a guess at the window in front.
     pub fn active_window_title() -> Option<String> {
         None
+    }
+
+    /// And no actions: Linux is a bonus, not a promise, and a clear answer is
+    /// better than half an action.
+    pub fn perform(_action: &str, _target: Option<&str>) -> Result<String, String> {
+        Err("he cannot do things on this platform yet".to_string())
     }
 }
 
@@ -567,6 +838,9 @@ pub fn run() {
             save_tasks,
             file_stamp,
             take_start_tab,
+            record_action,
+            load_actions,
+            perform_action,
             quit_app
         ])
         .run(tauri::generate_context!())

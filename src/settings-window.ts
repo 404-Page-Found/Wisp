@@ -18,6 +18,7 @@ import { getVersion } from '@tauri-apps/api/app';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { ACTION_FAMILIES, loadActions, performAction, recordAction, whenLabel } from './actions';
 import { BUBBLE_STYLES, type BubbleStyle } from './bubble';
 import { decorativeCharacterSvg } from './character';
 import { COLOURWAYS, paletteFor, type ColourId } from './colours';
@@ -58,7 +59,7 @@ const SETTINGS_EVENT = 'wisp:settings';
 /** The same, for the reminders, timers and watches either window can change. */
 const TASKS_EVENT = 'wisp:tasks';
 
-type PageId = 'settings' | 'knows' | 'reminders';
+type PageId = 'settings' | 'knows' | 'reminders' | 'actions';
 
 /** The durations the add form offers, plus a clock time of Page's own. */
 const WHEN_OPTIONS: readonly { readonly id: string; readonly label: string }[] = [
@@ -85,6 +86,7 @@ async function boot(): Promise<void> {
     { id: 'settings', tab: must('tab-settings'), page: must('page-settings') },
     { id: 'knows', tab: must('tab-knows'), page: must('page-knows') },
     { id: 'reminders', tab: must('tab-reminders'), page: must('page-reminders') },
+    { id: 'actions', tab: must('tab-actions'), page: must('page-actions') },
   ];
   const titlesToggle = must('titles-toggle');
   const filesToggle = must('files-toggle');
@@ -99,6 +101,11 @@ async function boot(): Promise<void> {
   const reminderAdd = must('reminder-add') as HTMLButtonElement;
   const watchPath = must('watch-path') as HTMLInputElement;
   const watchAdd = must('watch-add') as HTMLButtonElement;
+  const actionsToggle = must('actions-toggle');
+  const actionFamilies = must('action-families');
+  const openPath = must('open-path') as HTMLInputElement;
+  const openGo = must('open-go') as HTMLButtonElement;
+  const actionsLog = must('actions-log');
 
   /** Which tab is open, so a refresh only redraws the page Page can see. */
   let showing: PageId = 'settings';
@@ -152,6 +159,43 @@ async function boot(): Promise<void> {
   watchAdd.addEventListener('click', () => void addWatch());
   watchPath.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') void addWatch();
+  });
+
+  // The catalogue is drawn from the one list in src/actions.ts, so the page and
+  // the menu can never disagree about what he can do.
+  const familyToggles = new Map<string, HTMLButtonElement>();
+  for (const family of ACTION_FAMILIES) {
+    const row = document.createElement('div');
+    row.className = 'act';
+    const body = document.createElement('span');
+    body.className = 'act__body';
+    const name = document.createElement('span');
+    name.className = 'act__name';
+    name.textContent = family.name;
+    const detail = document.createElement('span');
+    detail.className = 'act__where';
+    detail.textContent = family.detail;
+    body.append(name, detail);
+    const toggle = document.createElement('button') as HTMLButtonElement;
+    toggle.type = 'button';
+    toggle.className = 'toggle';
+    toggle.setAttribute('role', 'switch');
+    toggle.setAttribute('aria-checked', 'false');
+    toggle.setAttribute('aria-label', family.name);
+    toggle.innerHTML = '<i aria-hidden="true"></i>';
+    toggle.addEventListener('click', () =>
+      void update({ [family.setting]: !settings[family.setting] }),
+    );
+    row.append(body, toggle);
+    actionFamilies.append(row);
+    familyToggles.set(family.setting, toggle);
+  }
+
+  actionsToggle.addEventListener('click', () => void update({ allowActions: !settings.allowActions }));
+  openPath.addEventListener('input', refreshOpenState);
+  openGo.addEventListener('click', () => void openSomething());
+  openPath.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') void openSomething();
   });
   reminderText.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') void addReminder();
@@ -403,6 +447,30 @@ async function boot(): Promise<void> {
       );
     }
 
+    const done = await loadActions();
+    const recent = [...done].reverse().slice(0, 6);
+    if (recent.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'note';
+      empty.textContent = 'Nothing yet. He has not done anything for you.';
+      actionsLog.replaceChildren(empty);
+    } else {
+      actionsLog.replaceChildren(
+        ...recent.map((record) => {
+          const row = document.createElement('div');
+          row.className = 'learn__row';
+          const what = document.createElement('span');
+          what.className = 'learn__app';
+          what.textContent = record.detail;
+          const when = document.createElement('span');
+          when.className = 'learn__time';
+          when.textContent = whenLabel(record.at, Date.now());
+          row.append(what, when);
+          return row;
+        }),
+      );
+    }
+
     keptLabel.textContent =
       observations.length === 0
         ? 'Kept for 30 days, on this computer only.'
@@ -453,8 +521,43 @@ async function boot(): Promise<void> {
     if (startup === null) return;
     startup = await setStartsAtLogin(!startup);
     renderStartup();
-    titlesToggle.setAttribute('aria-checked', String(settings.windowTitles));
-    filesToggle.setAttribute('aria-checked', String(settings.fileContents));
+  }
+
+  /** Open is live only when the switch is on and there is a path to open. */
+  function refreshOpenState(): void {
+    openGo.disabled =
+      !settings.allowActions || !settings.actionOpen || openPath.value.trim().length === 0;
+  }
+
+  async function openSomething(): Promise<void> {
+    const path = openPath.value.trim();
+    if (path.length === 0) return;
+    await runAction('open', path);
+  }
+
+  /**
+   * Do one action from the settings window. The pet says what happened, because
+   * it is his voice, and the record keeps it either way.
+   */
+  async function runAction(id: string, target?: string): Promise<void> {
+    try {
+      const said = await performAction(id, target);
+      await recordAction(id, said);
+      await say(said);
+      if (id === 'open') openPath.value = '';
+      refreshOpenState();
+      if (showing === 'knows') await renderKnowledge();
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      await recordAction(id, `failed: ${reason}`);
+      await say(`That did not work. ${reason}`);
+    }
+  }
+
+  /** Ask the pet to say a line, since the voice belongs to him. */
+  async function say(text: string): Promise<void> {
+    if (!isTauri()) return;
+    await emit('wisp:say', text);
   }
 
   async function showVersion(): Promise<void> {
@@ -497,6 +600,13 @@ async function boot(): Promise<void> {
     renderStartup();
     titlesToggle.setAttribute('aria-checked', String(settings.windowTitles));
     filesToggle.setAttribute('aria-checked', String(settings.fileContents));
+    actionsToggle.setAttribute('aria-checked', String(settings.allowActions));
+    for (const [setting, toggle] of familyToggles) {
+      const on = settings.allowActions && settings[setting as keyof Settings] === true;
+      toggle.setAttribute('aria-checked', String(on));
+      toggle.disabled = !settings.allowActions;
+    }
+    refreshOpenState();
   }
 
   function renderStartup(): void {
@@ -506,7 +616,7 @@ async function boot(): Promise<void> {
 }
 
 function isPage(value: unknown): value is PageId {
-  return value === 'settings' || value === 'knows' || value === 'reminders';
+  return value === 'settings' || value === 'knows' || value === 'reminders' || value === 'actions';
 }
 
 function must(id: string): HTMLElement {

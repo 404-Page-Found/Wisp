@@ -39,6 +39,16 @@
         >
           Reminders
         </button>
+        <button
+          class="tab"
+          id="tab-actions"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="page-actions"
+        >
+          What he can do
+        </button>
       </nav>
 
       <main class="settings" id="page-settings" role="tabpanel" aria-labelledby="tab-settings">
@@ -206,10 +216,91 @@
             <div id="apps"></div>
           </section>
 
+          <section class="field">
+            <h2 class="field__title">What he has done</h2>
+            <div id="actions-log"></div>
+          </section>
+
           <div class="forget">
             <span class="forget__text" id="kept">Kept for 30 days, on this computer only.</span>
             <button class="button button--danger" id="forget" type="button">Forget everything</button>
           </div>
+        </div>
+      </main>
+
+      <main class="settings actions" id="page-actions" role="tabpanel" aria-labelledby="tab-actions" hidden>
+        <div class="column">
+          <p class="know__lead">
+            He can do a few things for you, in the apps you name. Nothing here works until you
+            switch it on, and every action is written to his record.
+          </p>
+
+          <section class="field">
+            <h2 class="field__title">The switch</h2>
+            <div class="tier tier--locked">
+              <div class="tier__top">
+                <span class="tier__name">Let Wisp do things for you</span>
+                <button
+                  class="toggle"
+                  id="actions-toggle"
+                  type="button"
+                  role="switch"
+                  aria-checked="false"
+                  aria-label="Let Wisp do things for you"
+                >
+                  <i aria-hidden="true"></i>
+                </button>
+              </div>
+              <p class="tier__desc">
+                Off means he can only remind you. On means the actions below, and only those.
+              </p>
+            </div>
+          </section>
+
+          <section class="field field--last">
+            <h2 class="field__title">Things he can do</h2>
+            <div id="action-families"></div>
+            <div class="add" style="margin-top: 10px">
+              <input
+                class="input"
+                id="open-path"
+                type="text"
+                placeholder="A file, a folder or an app to open"
+                aria-label="A file, a folder or an app to open"
+              />
+              <button class="button" id="open-go" type="button" disabled>Open</button>
+            </div>
+            <p class="note">
+              He opens exactly the path you give him. He does not go looking for anything.
+            </p>
+          </section>
+        </div>
+
+        <div class="column column--side">
+          <section class="field">
+            <h2 class="field__title">He never touches</h2>
+            <p class="note" style="margin: 0">
+              Password managers, banking, terminal or shell, system settings, and his own vault.
+              These are refused whatever you ask.
+            </p>
+          </section>
+
+          <section class="field">
+            <h2 class="field__title">He always asks first</h2>
+            <p class="note" style="margin: 0">
+              A screenshot, and anything on the list that will come later: passwords, card numbers,
+              paying, deleting, sending a message, installing anything, changing a security
+              setting. A no is final.
+            </p>
+          </section>
+
+          <section class="field field--last">
+            <h2 class="field__title">Stopping him</h2>
+            <p class="note" style="margin: 0">
+              Click him, press Esc, or use the tray. All three stop him at once, mid-action if need
+              be.
+            </p>
+          </section>
         </div>
       </main>
 

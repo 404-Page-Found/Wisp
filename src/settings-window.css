@@ -662,3 +662,35 @@ body { overflow: hidden; }
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+
+/* ---- What he can do --------------------------------------------------- */
+
+.act {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 11px;
+  margin-bottom: 7px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.act__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.act__name {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.act__where {
+  font-size: 10px;
+  color: var(--muted);
+}

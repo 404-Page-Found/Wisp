@@ -42,6 +42,11 @@ export interface Wisp {
   bumpEdge(direction: 1 | -1): void;
   /** True when he is free to start wandering, so the window may move too. */
   canWander(): boolean;
+  /**
+   * He is doing something for Page. The look changes so it is never ambiguous
+   * that he is driving: the crest flattens and the embers come up bright.
+   */
+  setDriving(driving: boolean): void;
   dispose(): void;
 }
 
@@ -130,6 +135,7 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
   if (!reduced) startLife();
 
   return {
+    setDriving,
     setColour,
     setReducedMotion,
     setPersonality,
@@ -492,6 +498,10 @@ export function createWisp(root: HTMLElement, options: WispOptions): Wisp {
 
   function bumpEdge(direction: 1 | -1): void {
     bump(direction);
+  }
+
+  function setDriving(driving: boolean): void {
+    holder?.classList.toggle('is-driving', driving);
   }
 
   function canWander(): boolean {
