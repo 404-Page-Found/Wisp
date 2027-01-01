@@ -701,3 +701,12 @@ body { overflow: hidden; }
   font-size: 10px;
   color: var(--muted);
 }
+
+/* ---- Diagnostics (hidden; Ctrl+Shift+D) ------------------------------- */
+
+.diag {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
