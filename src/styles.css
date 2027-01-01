@@ -65,8 +65,9 @@ body.has-bubble .wisp-shift { transform: translateY(9px); }
   z-index: 2;
   width: max-content;
   max-width: calc(100% - 18px);
-  /* The bubble scales with the window, or it would swallow him at 120. */
-  font-size: clamp(10.5px, 5vw, 12px);
+  /* The bubble scales with the window, or it would swallow him at 92: at a
+     fixed 10.5px it was wider than he is and nearly as tall as his head. */
+  font-size: clamp(9px, 7.5vw, 12px);
   opacity: 0;
   visibility: hidden;
   transform: translateX(-50%) translateY(-3px);
