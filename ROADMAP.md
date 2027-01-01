@@ -6,8 +6,11 @@ arrives.
 
 ## The stack
 
-Tauri 2 and TypeScript, MIT licensed, Windows and macOS equal. Linux comes out of
-the same build and is a bonus, not a promise.
+Tauri 2 and TypeScript, MIT licensed, Windows and macOS equal in the build and in
+what they get, with one exception today: the reaction to the app you switch to
+reads the foreground process name on Windows only, so macOS and Linux stay quiet
+there rather than guessing. Linux comes out of the same build and is a bonus, not
+a promise.
 
 ## What Wisp is for
 
@@ -77,12 +80,12 @@ launch. Everything except the words works with no network at all, just quieter.
 
 ## Where this stands
 
-A reading of `main` on 1 January 2027. The README is the living record of what
+A reading of `main` on 2 January 2027. The README is the living record of what
 exists; this table is only a summary of it.
 
 | Phase | State |
 | --- | --- |
-| 1. Foundation | Done. Scaffold, character, drag and poke, the bubble with three styles and two skins, and screen-edge behaviour: he walks into his window's edge, squashes against it and turns back. |
+| 1. Foundation | Partial. Scaffold, character, drag and poke, and the bubble with three styles and two skins are in. Screen-edge behaviour bumps but does not walk along: he squashes against his window's edge and turns back, and the window never moves itself, so walking along a screen edge needs a decision about whether he may move his own window. |
 | 2. Aliveness | Partial. Wandering, reactions to a poke, the cursor and the app you are in, sleep and wake, the bubble, and the first-run personality picker are in. Lines carry no expression yet, and the app reaction reads the process name only. |
 | 3. Knowing you | Not started. |
 | 4. Handoff tasks | Not started. |
