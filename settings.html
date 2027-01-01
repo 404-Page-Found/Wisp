@@ -29,6 +29,16 @@
         >
           What Wisp knows
         </button>
+        <button
+          class="tab"
+          id="tab-reminders"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="page-reminders"
+        >
+          Reminders
+        </button>
       </nav>
 
       <main class="settings" id="page-settings" role="tabpanel" aria-labelledby="tab-settings">
@@ -200,6 +210,69 @@
             <span class="forget__text" id="kept">Kept for 30 days, on this computer only.</span>
             <button class="button button--danger" id="forget" type="button">Forget everything</button>
           </div>
+        </div>
+      </main>
+
+      <main
+        class="settings reminders"
+        id="page-reminders"
+        role="tabpanel"
+        aria-labelledby="tab-reminders"
+        hidden
+      >
+        <div class="column">
+          <section class="field">
+            <h2 class="field__title">Running</h2>
+            <div id="running"></div>
+          </section>
+
+          <section class="field field--last">
+            <h2 class="field__title">Add one</h2>
+            <div class="add">
+              <input
+                class="input"
+                id="reminder-text"
+                type="text"
+                placeholder="What should he say?"
+                aria-label="What he should say"
+              />
+              <div class="segmented" id="reminder-when"></div>
+              <input class="input" id="reminder-time" type="time" aria-label="At a time" hidden />
+              <button class="button" id="reminder-add" type="button" disabled>Add</button>
+            </div>
+            <p class="note">
+              He says it in his bubble, and the bubble waits for you rather than fading while you
+              are looking away.
+            </p>
+          </section>
+        </div>
+
+        <div class="column column--side">
+          <section class="field">
+            <h2 class="field__title">Quick actions</h2>
+            <p class="note" style="margin: 0">
+              Right-click Wisp, then <b>Remind me</b>: 5, 15 or 30 minutes, or an hour. No window and
+              nothing to type.
+            </p>
+          </section>
+
+          <section class="field field--last">
+            <h2 class="field__title">Watch this</h2>
+            <div class="add">
+              <input
+                class="input"
+                id="watch-path"
+                type="text"
+                placeholder="A file or a folder"
+                aria-label="A file or a folder to watch"
+              />
+              <button class="button" id="watch-add" type="button" disabled>Watch</button>
+            </div>
+            <p class="note">
+              He looks every 30 seconds and says when it changes. He reads the size and the time,
+              never what is inside.
+            </p>
+          </section>
         </div>
       </main>
     </div>

@@ -23,6 +23,19 @@ import { restorePlacement, resizeKeepingCentre, trackPlacement } from './placeme
 import { loadSettings, saveSettings, type Settings } from './settings';
 import { DEFAULT_SIZE, sizePx } from './size';
 import { setStartsAtLogin, startsAtLogin } from './startup';
+import {
+  STALE_MS,
+  TIMER_LINE,
+  WATCH_INTERVAL_MS,
+  dueNow,
+  loadTasks,
+  lookAt,
+  newHeld,
+  saveTasks,
+  withHeld,
+  type TaskStore,
+  type Watch,
+} from './tasks';
 import { createTheme } from './theme';
 import type { ColourId } from './colours';
 import type { Personality } from './personality';
@@ -57,6 +70,9 @@ const EDGE_WALK_DELAY_MS: readonly [number, number] = [90_000, 200_000];
 
 /** How the pet and the settings window tell each other about a change. */
 const SETTINGS_EVENT = 'wisp:settings';
+
+/** How the two windows tell each other that what he is holding has changed. */
+const TASKS_EVENT = 'wisp:tasks';
 
 void boot().catch((error: unknown) => {
   // Never leave an invisible always-on-top window behind: show the wisp in the
@@ -146,6 +162,9 @@ async function boot(): Promise<void> {
   document.addEventListener('pointerup', (event) => {
     if (!pressed || event.button !== 0) return;
     pressed = null;
+    // A click on him is also how a reminder is put away: the bubble waits for
+    // Page, and this is him saying he has read it.
+    bubble.hide();
     wisp.poke();
     if (Math.random() < 0.3) {
       const line = POKE_LINES[Math.floor(Math.random() * POKE_LINES.length)];
@@ -187,6 +206,7 @@ async function boot(): Promise<void> {
       onColour: (next) => void applyColour(next),
       onPersonality: (next) => void applyPersonality(next),
       onSize: (next) => void applySize(next),
+      onTimer: (minutes) => void addTimer(minutes),
       onToggleStartup: () => void toggleStartup(),
       onOpenSettings: () => void openSettings(),
       onQuit: () => void quit(),
@@ -200,11 +220,110 @@ async function boot(): Promise<void> {
    * and a line that replaces another leaves the newer face alone.
    */
   let speech = 0;
-  async function speak(text: string, expression: Expression = 'happy'): Promise<void> {
+  async function speak(
+    text: string,
+    expression: Expression = 'happy',
+    options: { sticky?: boolean } = {},
+  ): Promise<void> {
     const token = ++speech;
     wisp.setExpression(expression);
-    await bubble.say(text);
+    await bubble.say(text, options);
     if (token === speech) wisp.setExpression(null);
+  }
+
+  /**
+   * The small things he is holding: reminders, timers, and whatever he is
+   * watching. The settings window writes the same list, so it announces its
+   * changes and this side adopts them rather than keeping a copy that drifts.
+   */
+  let tasks: TaskStore = await loadTasks();
+
+  if (isTauri()) {
+    await listen<TaskStore>(TASKS_EVENT, (event) => {
+      tasks = event.payload;
+    });
+  }
+
+  // One loop for everything that is due, rather than a timer per reminder: it
+  // cannot drift, and it still lands correctly after the machine sleeps through
+  // the moment a reminder was set for.
+  window.setInterval(() => void checkHeld(), 1000);
+  window.setInterval(() => void checkWatches(), WATCH_INTERVAL_MS);
+  void checkWatches();
+
+  async function checkHeld(): Promise<void> {
+    const now = Date.now();
+    const due = dueNow(tasks, now);
+    if (due.length === 0) return;
+    const dueIds = new Set(due.map((item) => item.id));
+    tasks = { ...tasks, held: tasks.held.filter((item) => !dueIds.has(item.id)) };
+    await saveTasks(tasks);
+    await announceTasks();
+    for (const item of due) {
+      // A reminder from yesterday is not a reminder any more: it is dropped
+      // rather than said a day late.
+      if (now - item.dueAt > STALE_MS) continue;
+      // Not awaited: a reminder stays up until Page clicks him, and the next
+      // thing he has to say should not wait five minutes for that.
+      if (item.kind === 'timer') void speak(TIMER_LINE, 'surprised');
+      else void speak(item.text, 'happy', { sticky: true });
+    }
+  }
+
+  /**
+   * Whatever he is watching, looked at every half minute. The first look only
+   * records a stamp: something he started watching a minute ago should not
+   * announce that the file he was pointed at already exists.
+   */
+  async function checkWatches(): Promise<void> {
+    if (tasks.watches.length === 0) return;
+    const watches: Watch[] = [];
+    let changed: Watch | null = null;
+    let moved = false;
+    for (const watch of tasks.watches) {
+      try {
+        const look = await lookAt(watch.path);
+        if (!look.exists) {
+          // Out of sight is not gone: a folder on a drive that is not plugged in
+          // is still what Page asked him to keep an eye on.
+          watches.push(watch);
+          continue;
+        }
+        const stamp = `${look.modifiedMs}:${look.size}`;
+        if (watch.stamp !== stamp) {
+          moved = true;
+          if (watch.stamp !== null) changed = { ...watch, stamp };
+        }
+        watches.push({ ...watch, stamp });
+      } catch (error) {
+        console.warn('Wisp could not look at what he is watching', error);
+        watches.push(watch);
+      }
+    }
+    // Written only when a stamp actually moved: a watch that is doing its job
+    // silently should not rewrite the file every thirty seconds.
+    if (moved) {
+      tasks = { ...tasks, watches };
+      await saveTasks(tasks);
+    }
+    if (changed !== null) void speak(`${changed.name} changed.`, 'curious');
+  }
+
+  /** The quick path: a short timer from the right-click menu, with no window. */
+  async function addTimer(minutes: number): Promise<void> {
+    tasks = withHeld(tasks, newHeld('timer', TIMER_LINE, Date.now() + minutes * 60_000));
+    await saveTasks(tasks);
+    await announceTasks();
+    void speak(
+      minutes === 60 ? 'The hour starts now.' : `${minutes} minutes, starting now.`,
+      'happy',
+    );
+  }
+
+  /** Tell an open settings window what is running now. */
+  async function announceTasks(): Promise<void> {
+    if (!isTauri()) return;
+    await emit(TASKS_EVENT, tasks);
   }
 
   /**
