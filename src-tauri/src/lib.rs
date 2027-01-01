@@ -493,7 +493,33 @@ mod platform {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+mod platform {
+    use objc2_app_kit::NSWorkspace;
+
+    /// The app in front, by the name macOS gives it.
+    ///
+    /// AppKit answers this without any accessibility permission: it is the
+    /// system's own idea of the frontmost application, which is the same rung as
+    /// the process name on Windows. `None` means the system would not say, and
+    /// he then never reacts to a window change.
+    pub fn active_app_name() -> Option<String> {
+        let workspace = unsafe { NSWorkspace::sharedWorkspace() };
+        let app = unsafe { workspace.frontmostApplication() }?;
+        let name = unsafe { app.localizedName() }?;
+        let name = name.to_string().trim().to_lowercase();
+        if name.is_empty() { None } else { Some(name) }
+    }
+
+    /// No title read on macOS yet. The accessibility API that would answer it
+    /// needs a permission prompt of its own, so he stays quiet rather than
+    /// guessing at the window in front.
+    pub fn active_window_title() -> Option<String> {
+        None
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 mod platform {
     /// No foreground-app read on this platform yet, so he never reacts to one.
     pub fn active_app_name() -> Option<String> {
@@ -515,6 +541,17 @@ pub fn run() {
         .manage(StartTab::default())
         .setup(|app| {
             build_tray(app.handle())?;
+            #[cfg(target_os = "macos")]
+            {
+                // The Dock is the macOS taskbar, and a desktop pet should not sit
+                // in it: an accessory app keeps the tray icon and his windows and
+                // nothing else. It is the same decision as skipTaskbar on Windows.
+                app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+                // And he follows Page across Spaces rather than living on one.
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.set_visible_on_all_workspaces(true);
+                }
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

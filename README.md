@@ -1,6 +1,6 @@
 # Wisp
 
-Wisp is a small desktop companion built with Tauri 2 and TypeScript. It is a frameless, transparent, always-on-top window that holds nothing but the wisp itself: a round orb that breathes, blinks, hops, strolls, watches the cursor and trails four drifting embers. He speaks from a bubble above his head, and everything about how he looks and behaves lives in a settings window of its own.
+Wisp is a small desktop companion built with Tauri 2 and TypeScript, for Windows and macOS. It is a frameless, transparent, always-on-top window that holds nothing but the wisp itself: a round orb that breathes, blinks, hops, strolls, watches the cursor and trails four drifting embers. He speaks from a bubble above his head, and everything about how he looks and behaves lives in a settings window of its own.
 
 The character is drawn in code (inline SVG plus CSS animation), so it changes colour instantly and never reloads an image. The seven illustrations in `assets/mascot/` are the source art the vector character was matched to.
 
