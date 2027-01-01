@@ -35,6 +35,7 @@ Lively is the default. On top of the breathing, the blinking and the four drifti
 
 - **Little hops.** Every 9 to 22 seconds he hops twice, a few pixels each time, with a pause between.
 - **Short strolls.** Every 24 to 58 seconds he shuffles 9 to 18 pixels to one side, leans into it, stays there for a few seconds and walks back.
+- **Strolling across the desktop.** Every minute or so he picks up and walks 24 to 72 pixels in some direction, sideways more often than up or down, and the window goes with him. He stays on the monitor he is on and stops at its edge rather than stepping onto another screen. A press, a drag, reduce-motion or Calm all stop it.
 - **Walking into the edge.** Every 38 to 82 seconds he walks until he is pressed against the window's edge, squashes flat against it, and wanders back. The edge he bumps is his own window's side, so nothing moves on screen while he does it.
 - **Walking along a screen edge.** Every minute and a half to three minutes, if he is already sitting against the top or bottom of a screen, he walks 40 to 130 pixels along it, leaning into the step, and stops. His window moves with him, which is the one time it moves on its own: he only walks an edge he is already on, never across the middle of the screen, and he bumps and turns back when he runs out of edge. A press on him, a drag, reduce-motion or Calm all stop it.
 - **Curious glances.** His pupils follow the cursor, from wherever it is on screen, and drift back to the middle when it is close enough to be on his face. Every 14 to 30 seconds he looks at something else for a moment, then back.
@@ -107,7 +108,7 @@ In `npm run dev` in a plain browser the cursor is only visible while the pointer
 - `src/theme.ts` resolves Light, Dark and Follow system, and keeps following the system while the app runs.
 - `src/picker.ts` is the first-run question.
 - `src/focus.ts` asks which app is in front, and stays quiet where that cannot be read.
-- `src/edges.ts` walks his window along the screen edge he is sitting on, and stops when he runs out of edge.
+- `src/edges.ts` moves his window: a short stroll in any direction, and the walk along the screen edge he is sitting on.
 - `src/memory.ts` is what he notices and what it adds up to: the record, the arithmetic behind the hours strip and the apps list, and forgetting it.
 - `src/tasks.ts` is what he is holding: reminders, timers, the watches, and the arithmetic behind "in 12 min".
 - `src/gaze.ts` is where the cursor is, from the window API or from pointer events in a browser.
