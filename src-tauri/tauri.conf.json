@@ -15,8 +15,8 @@
       {
         "label": "main",
         "title": "Wisp",
-        "width": 148,
-        "height": 148,
+        "width": 120,
+        "height": 120,
         "resizable": false,
         "maximizable": false,
         "minimizable": false,

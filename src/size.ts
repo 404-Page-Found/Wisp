@@ -18,9 +18,9 @@ export interface SizeOption {
 }
 
 export const SIZE_OPTIONS: readonly SizeOption[] = [
-  { id: 'small', label: 'Small', px: 120 },
-  { id: 'medium', label: 'Medium', px: 148 },
-  { id: 'large', label: 'Large', px: 176 },
+  { id: 'small', label: 'Small', px: 92 },
+  { id: 'medium', label: 'Medium', px: 120 },
+  { id: 'large', label: 'Large', px: 148 },
 ];
 
 export const DEFAULT_SIZE: WispSize = 'medium';
