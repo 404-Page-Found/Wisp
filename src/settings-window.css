@@ -740,3 +740,7 @@ body { overflow: hidden; }
 }
 
 .diag__result .button { flex: none; }
+
+/* The painted Glass skin keeps its own colours, so the colourway is off. */
+.field.is-disabled .swatches { opacity: 0.4; }
+.field.is-disabled .field__title { opacity: 0.5; }
