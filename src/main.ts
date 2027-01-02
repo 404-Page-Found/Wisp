@@ -125,44 +125,12 @@ async function boot(): Promise<void> {
 
   const bubbleRoot = must('bubble');
   const bubbleText = must('bubble-text');
-  const bubbleInput = must('bubble-input') as HTMLInputElement;
   const bubble = createBubble(bubbleRoot, bubbleText, settings.bubble);
 
-  // The request entry: clicking him opens a line inside his bubble, and what
-  // Page types there is the request. A click on him while he is working stops.
-  let asking = false;
+  // The request entry: clicking him opens a small popover above him, and what
+  // Page types there is the request. His own window never changes size.
   let taskRunning = false;
   let taskStop = false;
-
-  function openAsk(): void {
-    if (asking) return;
-    asking = true;
-    bubble.hide();
-    bubbleRoot.classList.add('is-showing', 'has-input');
-    document.body.classList.add('has-bubble');
-    bubbleText.textContent = 'What do you want me to do?';
-    bubbleInput.value = '';
-    bubbleInput.hidden = false;
-    if (isTauri()) void resizeKeepingCentre(340, sizePx(settings.size) + 40);
-    window.setTimeout(() => bubbleInput.focus(), 30);
-  }
-
-  function closeAsk(): void {
-    if (!asking) return;
-    asking = false;
-    bubbleInput.hidden = true;
-    bubbleInput.value = '';
-    bubbleRoot.classList.remove('has-input');
-    bubble.hide();
-    if (isTauri()) void resizeKeepingCentre(sizePx(settings.size));
-  }
-
-  async function submitAsk(): Promise<void> {
-    const text = bubbleInput.value.trim();
-    closeAsk();
-    if (text.length === 0) return;
-    await runTask(text);
-  }
 
   async function runTask(request: string): Promise<void> {
     if (!mayDo(settings)) {
@@ -206,16 +174,6 @@ async function boot(): Promise<void> {
       wisp.setDriving(false);
     }
   }
-
-  bubbleInput.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      void submitAsk();
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      closeAsk();
-    }
-  });
 
   const wisp = createWisp(document.documentElement, {
     reducedMotion: motionPreference.matches,
@@ -324,8 +282,6 @@ async function boot(): Promise<void> {
   document.addEventListener('pointerup', (event) => {
     if (!pressed || event.button !== 0) return;
     pressed = null;
-    // Typing inside the bubble is not a click on him.
-    if (event.target === bubbleInput) return;
     // A click while he is asking is the yes, and does not also poke him.
     if (consent !== null) {
       consent(true);
@@ -338,17 +294,13 @@ async function boot(): Promise<void> {
       bubble.hide();
       return;
     }
-    if (asking) {
-      bubbleInput.focus();
-      return;
-    }
     // A click on him is also how a reminder is put away: the bubble waits for
     // Page, and this is him saying he has read it.
     bubble.hide();
     // Clicking him with the switch on is how a request is made. Otherwise the
     // click is just a poke.
     if (mayDo(settings) && isTauri()) {
-      openAsk();
+      void invoke('show_ask');
       wisp.poke();
       return;
     }
@@ -367,10 +319,6 @@ async function boot(): Promise<void> {
     if (consent !== null) {
       consent(false);
       bubble.hide();
-      return;
-    }
-    if (asking) {
-      closeAsk();
       return;
     }
     if (taskRunning) {
@@ -414,6 +362,7 @@ async function boot(): Promise<void> {
       await listen('wisp:stop', () => {
         taskStop = true;
       });
+      await listen<string>('wisp:request', (event) => void runTask(event.payload));
     } catch (error) {
       console.error('Wisp could not listen for a change from the settings window', error);
     }

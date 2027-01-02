@@ -43,6 +43,25 @@
         "alwaysOnTop": false,
         "center": true,
         "visible": false
+      },
+      {
+        "label": "ask",
+        "title": "Wisp",
+        "url": "ask.html",
+        "width": 300,
+        "height": 58,
+        "resizable": false,
+        "maximizable": false,
+        "minimizable": false,
+        "fullscreen": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "center": true,
+        "focus": true,
+        "visible": false
       }
     ],
     "security": {
