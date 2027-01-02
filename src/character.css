@@ -427,3 +427,14 @@ body.is-ready .wisp-holder { opacity: 1; }
 .wisp--glass .wisp__iris { fill: #47160f; }
 .wisp--glass .wisp__lid { stroke: #47160f; stroke-width: 5; }
 .wisp--glass .wisp__drowsy-lid { stroke: #47160f; stroke-width: 6; }
+
+/* Mood light on the painted body: glow on excitement and while driving. */
+.wisp-holder.is-excited .wisp__body-art {
+  filter: drop-shadow(0 0 10px rgba(255, 140, 90, 0.55));
+}
+.wisp-holder.is-driving .wisp__body-art {
+  filter: drop-shadow(0 0 8px rgba(255, 140, 90, 0.5)) brightness(1.04);
+}
+.wisp-holder.is-drowsy .wisp__body-art {
+  filter: saturate(0.88) brightness(0.9);
+}
