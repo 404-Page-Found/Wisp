@@ -5,23 +5,18 @@
  * every pack; the body is either the built-in SVG or a pack image.
  */
 import glassUrl from '../assets/skins/glass.png';
-import { characterSvg, decorativeCharacterSvg } from './character';
 import { FACE_ZZZ, faceMarkup } from './face';
 import { DEFAULT_PACK, isPackId, packFor, type PackId } from './pack';
 
 export type SkinId = PackId;
 export const SKIN_OPTIONS = [
-  { id: 'classic' as const, label: 'Classic', description: 'The drawn Wisp, with a face for every mood.' },
-  { id: 'glass' as const, label: 'Glass', description: 'The painted glass look, with the same living face.' },
+  { id: 'glass' as const, label: 'Glass', description: 'The painted glass Wisp, with a live face on top.' },
 ];
 export const DEFAULT_SKIN: SkinId = DEFAULT_PACK;
 export const isSkinId = isPackId;
 
 export function skinMarkup(skin: SkinId, className = '', decorative = false): string {
   const pack = packFor(skin);
-  if (pack.body === 'svg') {
-    return decorative ? decorativeCharacterSvg(className) : characterSvg(className);
-  }
   const classes = className ? `wisp ${className}` : 'wisp';
   const alt = decorative
     ? ' aria-hidden="true"'
