@@ -20,7 +20,7 @@ import { emit, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ACTION_FAMILIES, ACTION_ITEMS, loadActions, whenLabel } from './actions';
 import { BUBBLE_STYLES, type BubbleStyle } from './bubble';
-import { decorativeCharacterSvg } from './character';
+import { skinMarkup, SKIN_OPTIONS, type SkinId } from './skin';
 import { COLOURWAYS, paletteFor, type ColourId } from './colours';
 import {
   appLabel,
@@ -130,7 +130,11 @@ async function boot(): Promise<void> {
   let when = String(DURATIONS[0].minutes);
   let tasks: TaskStore = await loadTasks();
 
-  previewPet.innerHTML = decorativeCharacterSvg();
+  previewPet.innerHTML = skinMarkup(settings.skin, '', true);
+  const selectSkin = buildSegmented<SkinId>(must('skin-options'), SKIN_OPTIONS, (skin) => {
+    previewPet.innerHTML = skinMarkup(skin, '', true);
+    void update({ skin });
+  });
 
   const selectColour = buildSwatches(must('colour-swatches'), (colour) => void update({ colour }));
   const selectSize = buildSegmented<WispSize>(
@@ -654,6 +658,7 @@ async function boot(): Promise<void> {
   }
 
   function render(): void {
+    selectSkin(settings.skin);
     selectColour(settings.colour);
     selectSize(settings.size);
     selectTheme(settings.theme);
@@ -771,7 +776,7 @@ function buildBubbleCards(
             <i class="bubble__dot bubble__dot--far" aria-hidden="true"></i>
           </span>
         </span>
-        <span class="bubble-card__pet">${decorativeCharacterSvg()}</span>
+        <span class="bubble-card__pet">${skinMarkup('classic', '', true)}</span>
       </span>
       <span class="bubble-card__label">${style.label}</span>
     `;

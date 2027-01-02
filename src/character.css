@@ -28,6 +28,7 @@
 
 /* Fades in once settings are read, so the first frame is never a wrong colour. */
 .wisp-holder {
+  position: relative;
   display: grid;
   width: 100%;
   height: 100%;
@@ -354,3 +355,22 @@ body.is-ready .wisp-holder { opacity: 1; }
   .wisp__eye.is-blinking .wisp__lid { opacity: 0; }
   .ember { opacity: 0.75; }
 }
+
+/* ---- The glass skin: painted art instead of the drawn SVG -------------- */
+
+.wisp--glass {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* One face in the art, so mood rides on light and posture rather than a new mouth. */
+.wisp-holder[data-expression='sleepy'] .wisp--glass { filter: brightness(0.82) saturate(0.85); transform: translateY(3px) scale(0.985); }
+.wisp-holder[data-expression='surprised'] .wisp--glass { transform: scale(1.04); }
+.wisp-holder[data-expression='curious'] .wisp--glass { transform: rotate(-2deg); }
+.wisp-holder[data-expression='happy'] .wisp--glass { filter: brightness(1.06); }

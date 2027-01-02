@@ -36,6 +36,8 @@ pub struct Settings {
     allow_actions: Option<bool>,
     /// Shows the diagnostics panel. Off unless Page turns it on.
     developer_mode: Option<bool>,
+    /// How the character is drawn: classic or glass.
+    skin: Option<String>,
     /// Bring-your-own-key model for the words and for doing what Page asks.
     ai_provider: Option<String>,
     ai_base_url: Option<String>,
