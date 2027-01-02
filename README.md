@@ -118,6 +118,7 @@ In `npm run dev` in a plain browser the cursor is only visible while the pointer
 - `src/character.ts` is the character's markup, and `src/character.css` its paint and movement, so the pet, the picker and the preview are one drawing rather than three copies.
 - `src/wisp.ts` is the living part: breathing, blinking, glances, hops, strolls, the edge walk, the spin, the flare, the droop and the reaction to a new app.
 - `src/bubble.ts` and `src/bubble.css` are the balloon: the three styles, the two skins and how long a line stays up.
+- `src/pack.ts` holds the character packs: a body (built-in SVG or a pack image) plus a face spec (eye positions and sizes, mouth anchor) in the 200-unit character box. `src/face.ts` draws the one live face (gaze, blink, moods, mouths, z's) from that spec, so a new pack is a body image and a face spec, not new animation code.
 - `src/theme.ts` resolves Light, Dark and Follow system, and keeps following the system while the app runs.
 - `src/picker.ts` is the first-run question.
 - `src/focus.ts` asks which app is in front, and stays quiet where that cannot be read.
