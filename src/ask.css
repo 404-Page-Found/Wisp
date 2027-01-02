@@ -1,17 +1,21 @@
-/* The request popover: one compact bubble, the same paper and ink as his. */
+/* The request popover: one compact balloon, the same paper and ink as his. */
 :root {
   --paper: #fff6f2;
   --ink: #2a0e0a;
   --edge: #15171c;
+  --rim: rgba(20, 10, 6, 0.14);
+  --shadow: 0 4px 14px rgba(20, 10, 6, 0.22);
   font-family: 'Avenir Next', Avenir, 'Segoe UI', sans-serif;
   color-scheme: light dark;
   -webkit-font-smoothing: antialiased;
 }
 
 :root[data-theme='dark'] {
-  --paper: #241f1b;
+  --paper: #2b2420;
   --ink: #f6ece7;
   --edge: #efe4dd;
+  --rim: rgba(255, 255, 255, 0.16);
+  --shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
 }
 
 html,
@@ -26,16 +30,32 @@ body {
 body {
   display: grid;
   place-items: center;
-  padding: 4px;
+  padding: 4px 4px 10px;
 }
 
 .ask {
+  position: relative;
   width: 100%;
-  padding: 6px 8px;
-  border-radius: 10px;
+  padding: 7px 11px;
+  border-radius: 14px;
   background: var(--paper);
   color: var(--ink);
-  box-shadow: 0 4px 14px rgba(20, 10, 6, 0.22);
+  box-shadow: var(--shadow), 0 0 0 1px var(--rim);
+}
+
+/* The balloon's tail, pointing down at him. */
+.ask::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  background: var(--paper);
+  border-radius: 2px;
+  transform: rotate(45deg);
+  box-shadow: 1px 1px 0 0 var(--rim);
 }
 
 .ask__input {
