@@ -913,17 +913,7 @@ mod platform {
             "Write-Output $file"
         );
 
-        let output = std::process::Command::new("powershell")
-            .args([
-                "-NoProfile",
-                "-NonInteractive",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-WindowStyle",
-                "Hidden",
-                "-Command",
-                script,
-            ])
+        let output = hidden_powershell(script)
             .output()
             .map_err(|error| format!("PowerShell would not start: {error}"))?;
 
@@ -1110,17 +1100,7 @@ mod platform {
     }
 
     fn powershell(script: &str) -> Result<String, String> {
-        let output = std::process::Command::new("powershell")
-            .args([
-                "-NoProfile",
-                "-NonInteractive",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-WindowStyle",
-                "Hidden",
-                "-Command",
-                script,
-            ])
+        let output = hidden_powershell(script)
             .output()
             .map_err(|error| format!("PowerShell would not start: {error}"))?;
         if !output.status.success() {
@@ -1129,6 +1109,28 @@ mod platform {
             return Err(if reason.is_empty() { "the input did nothing and said nothing".to_string() } else { reason });
         }
         Ok(String::from_utf8_lossy(&output.stdout).to_string())
+    }
+
+    /// A PowerShell child with no console window at all.
+    ///
+    /// `-WindowStyle Hidden` hides the window after Windows has already made
+    /// one, so a console flashed on screen and ended up in his own screenshots.
+    /// CREATE_NO_WINDOW (0x08000000) means the console is never created.
+    fn hidden_powershell(script: &str) -> std::process::Command {
+        use std::os::windows::process::CommandExt;
+        let mut command = std::process::Command::new("powershell");
+        command.args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-WindowStyle",
+            "Hidden",
+            "-Command",
+            script,
+        ]);
+        command.creation_flags(0x0800_0000);
+        command
     }
 
     /// SendKeys reads + ^ % ~ ( ) { } [ ] as instructions, so every one of them
