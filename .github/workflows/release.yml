@@ -155,8 +155,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          dmg=$(ls src-tauri/target/release/bundle/dmg/*.dmg | head -1)
-          cp "$dmg" dist/wisp-macos-arm64.dmg
+          dmg=(src-tauri/target/release/bundle/dmg/*.dmg)
+          test -f "${dmg[0]}"
+          cp "${dmg[0]}" dist/wisp-macos-arm64.dmg
           app="src-tauri/target/release/bundle/macos/Wisp.app"
           test -d "$app"
           # The .app bundle is the portable form on macOS: unzip and run it from
@@ -169,12 +170,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist portable
-          deb=$(ls src-tauri/target/release/bundle/deb/*.deb | head -1)
-          cp "$deb" dist/wisp-linux-x64.deb
-          rpm=$(ls src-tauri/target/release/bundle/rpm/*.rpm 2>/dev/null | head -1 || true)
-          if [ -n "$rpm" ]; then cp "$rpm" dist/wisp-linux-x64.rpm; else echo "::warning::no rpm was produced"; fi
-          appimage=$(ls src-tauri/target/release/bundle/appimage/*.AppImage 2>/dev/null | head -1 || true)
-          if [ -n "$appimage" ]; then cp "$appimage" dist/wisp-linux-x64.AppImage; else echo "no AppImage was produced"; fi
+          # Globs rather than ls | head: under pipefail a pipe can end in SIGPIPE
+          # and fail the step just because there was more than one match.
+          deb=(src-tauri/target/release/bundle/deb/*.deb)
+          test -f "${deb[0]}"
+          cp "${deb[0]}" dist/wisp-linux-x64.deb
+          rpm=(src-tauri/target/release/bundle/rpm/*.rpm)
+          if [ -f "${rpm[0]}" ]; then cp "${rpm[0]}" dist/wisp-linux-x64.rpm; else echo "::warning::no rpm was produced"; fi
+          appimage=(src-tauri/target/release/bundle/appimage/*.AppImage)
+          if [ -f "${appimage[0]}" ]; then cp "${appimage[0]}" dist/wisp-linux-x64.AppImage; else echo "no AppImage was produced"; fi
           # Portable: the built binary. It still needs the system webkit2gtk-4.1
           # runtime, which every desktop install of this distro family has.
           bin=$(ls src-tauri/target/release/wisp src-tauri/target/release/Wisp 2>/dev/null | head -1)
