@@ -22,6 +22,9 @@ tauri = { version = "2", features = ["tray-icon"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri-plugin-autostart = "2"
+# The model call is one HTTPS POST, so it goes through a small blocking client
+# rather than a whole async runtime.
+ureq = { version = "2", features = ["json"] }
 
 # The front-app read on macOS is two AppKit calls, so it uses the AppKit bindings
 # rather than a process, a shell script or a raw objc_msgSend.

@@ -34,6 +34,11 @@ export interface Settings {
   readonly allowActions: boolean;
   /** Shows the diagnostics panel. Off unless Page turns it on. */
   readonly developerMode: boolean;
+  /** Bring-your-own-key model: provider, optional base URL, model, key. */
+  readonly aiProvider: string;
+  readonly aiBaseUrl: string;
+  readonly aiModel: string;
+  readonly aiKey: string;
   /** Top-left of the window in physical pixels, or null until he has been moved. */
   readonly position: WindowPosition | null;
 }
@@ -49,6 +54,10 @@ interface StoredSettings {
   readonly fileContents?: unknown;
   readonly allowActions?: unknown;
   readonly developerMode?: unknown;
+  readonly aiProvider?: unknown;
+  readonly aiBaseUrl?: unknown;
+  readonly aiModel?: unknown;
+  readonly aiKey?: unknown;
   readonly position?: unknown;
 }
 
@@ -72,6 +81,10 @@ export async function loadSettings(): Promise<Settings> {
   const fileContents = [fallback?.fileContents, stored?.fileContents].some((value) => value === true);
   const allowActions = [fallback?.allowActions, stored?.allowActions].some((value) => value === true);
   const developerMode = [fallback?.developerMode, stored?.developerMode].some((value) => value === true);
+  const text = (key: 'aiProvider' | 'aiBaseUrl' | 'aiModel' | 'aiKey'): string => {
+    const value = [fallback?.[key], stored?.[key]].find((entry) => typeof entry === 'string');
+    return typeof value === 'string' ? value : '';
+  };
   const position = [fallback?.position, stored?.position].find(isWindowPosition) ?? null;
   return {
     colour,
@@ -84,6 +97,10 @@ export async function loadSettings(): Promise<Settings> {
     fileContents,
     allowActions,
     developerMode,
+    aiProvider: text('aiProvider'),
+    aiBaseUrl: text('aiBaseUrl'),
+    aiModel: text('aiModel'),
+    aiKey: text('aiKey'),
     position,
   };
 }
