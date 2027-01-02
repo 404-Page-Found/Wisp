@@ -113,6 +113,43 @@
               testing, through the same switch, asking and record as always. Off by default.
             </p>
           </section>
+
+          <section class="field field--last">
+            <h2 class="field__title">AI</h2>
+            <div class="add" style="margin-bottom: 6px">
+              <select class="input" id="ai-provider" aria-label="AI provider" style="flex: none; width: 150px">
+                <option value="openai">OpenAI</option>
+                <option value="anthropic">Anthropic</option>
+                <option value="google">Google</option>
+                <option value="openrouter">OpenRouter</option>
+                <option value="custom">Custom</option>
+              </select>
+              <input class="input" id="ai-model" type="text" placeholder="Model" aria-label="Model" />
+            </div>
+            <div class="add" style="margin-bottom: 6px">
+              <input
+                class="input"
+                id="ai-base"
+                type="text"
+                placeholder="Base URL (optional)"
+                aria-label="Base URL"
+              />
+            </div>
+            <div class="add">
+              <input
+                class="input"
+                id="ai-key"
+                type="password"
+                placeholder="API key"
+                aria-label="API key"
+              />
+              <button class="button" id="ai-test" type="button">Test</button>
+            </div>
+            <p class="note" id="ai-result" role="status">
+              Your key, your provider. It stays on this computer and is only sent to the provider
+              you choose.
+            </p>
+          </section>
         </div>
 
         <div class="column column--side">

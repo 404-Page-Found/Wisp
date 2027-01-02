@@ -80,6 +80,20 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
+/// Standard base64, so a PNG can ride in JSON without a dependency.
+fn base64(data: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
+    for chunk in data.chunks(3) {
+        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        out.push(TABLE[(b[0] >> 2) as usize] as char);
+        out.push(TABLE[(((b[0] & 0x03) << 4) | (b[1] >> 4)) as usize] as char);
+        out.push(if chunk.len() > 1 { TABLE[(((b[1] & 0x0f) << 2) | (b[2] >> 6)) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 2 { TABLE[(b[2] & 0x3f) as usize] as char } else { '=' });
+    }
+    out
+}
+
 fn observations_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_data_dir().map_err(|error| error.to_string())?;
     std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
@@ -349,6 +363,7 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     let settings = MenuItemBuilder::with_id("tray-settings", "Settings\u{2026}").build(app)?;
     let knows = MenuItemBuilder::with_id("tray-knows", "What Wisp knows").build(app)?;
     let reminders = MenuItemBuilder::with_id("tray-reminders", "Reminders").build(app)?;
+    let stop = MenuItemBuilder::with_id("tray-stop", "Stop").build(app)?;
     let quit = MenuItemBuilder::with_id("tray-quit", "Quit Wisp").build(app)?;
 
     let menu = MenuBuilder::new(app)
@@ -356,6 +371,7 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
         .item(&knows)
         .item(&reminders)
         .separator()
+        .item(&stop)
         .item(&quit)
         .build()?;
 
@@ -369,6 +385,9 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
             "tray-settings" => show_settings(app, Some("settings")),
             "tray-knows" => show_settings(app, Some("knows")),
             "tray-reminders" => show_settings(app, Some("reminders")),
+            "tray-stop" => {
+                let _ = app.emit("wisp:stop", ());
+            }
             "tray-quit" => app.exit(0),
             _ => {}
         })
@@ -489,6 +508,12 @@ fn perform_action(action: String, target: Option<String>) -> Result<String, Stri
 /// API, and Google's generateContent. Images ride along as base64 data URLs for
 /// the providers that take them that way. The answer is the assistant's text
 /// and any tool calls it asked for, as JSON, untouched.
+/// One model call, bring your own key.
+///
+/// Messages and tools arrive in the OpenAI chat shape (the one every provider's
+/// docs map to) and are converted here for Anthropic and Google. The answer is
+/// normalised to `{ text, toolCalls: [{ id, name, arguments }] }` so the loop on
+/// the other side only ever speaks one shape.
 #[tauri::command]
 fn ai_complete(
     provider: String,
@@ -499,40 +524,144 @@ fn ai_complete(
     tools: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, String> {
     let provider = provider.to_lowercase();
-    let (url, body, headers): (String, serde_json::Value, Vec<(String, String)>) = match provider.as_str() {
+    let messages = messages.as_array().cloned().unwrap_or_default();
+    let tools = tools.unwrap_or(serde_json::Value::Null);
+    let base = base_url.filter(|u| !u.trim().is_empty());
+
+    match provider.as_str() {
         "anthropic" => {
-            let base = base_url.filter(|u| !u.trim().is_empty()).unwrap_or_else(|| "https://api.anthropic.com".to_string());
+            let base = base.unwrap_or_else(|| "https://api.anthropic.com".to_string());
             let url = format!("{}/v1/messages", base.trim_end_matches('/'));
-            let body = serde_json::json!({
+            let mut system = String::new();
+            let mut converted = Vec::new();
+            for message in &messages {
+                let role = message["role"].as_str().unwrap_or("user");
+                match role {
+                    "system" => system.push_str(message["content"].as_str().unwrap_or("")),
+                    "user" => converted.push(serde_json::json!({"role": "user", "content": anthropic_content(&message["content"])})),
+                    "assistant" => converted.push(serde_json::json!({"role": "assistant", "content": anthropic_content(&message["content"])})),
+                    "tool" => converted.push(serde_json::json!({
+                        "role": "user",
+                        "content": [{"type": "tool_result", "tool_use_id": message["tool_call_id"], "content": message["content"].as_str().unwrap_or("")}],
+                    })),
+                    _ => {}
+                }
+            }
+            let mut body = serde_json::json!({
                 "model": model,
                 "max_tokens": 1024,
-                "messages": messages,
-                "tools": tools.unwrap_or(serde_json::Value::Null),
+                "messages": converted,
             });
-            (url, body, vec![("x-api-key".to_string(), key), ("anthropic-version".to_string(), "2023-06-01".to_string())])
+            if !system.is_empty() { body["system"] = serde_json::json!(system); }
+            if tools.is_array() {
+                let list: Vec<serde_json::Value> = tools.as_array().unwrap().iter().map(|tool| serde_json::json!({
+                    "name": tool["name"],
+                    "description": tool["description"],
+                    "input_schema": tool["parameters"],
+                })).collect();
+                body["tools"] = serde_json::json!(list);
+            }
+            let response = post_json(&url, &[("x-api-key", key.as_str()), ("anthropic-version", "2023-06-01")], &body)?;
+            let mut text = String::new();
+            let mut calls = Vec::new();
+            for block in response["content"].as_array().cloned().unwrap_or_default() {
+                match block["type"].as_str().unwrap_or("") {
+                    "text" => text.push_str(block["text"].as_str().unwrap_or("")),
+                    "tool_use" => calls.push(serde_json::json!({
+                        "id": block["id"],
+                        "name": block["name"],
+                        "arguments": block["input"],
+                    })),
+                    _ => {}
+                }
+            }
+            Ok(serde_json::json!({ "text": text, "toolCalls": calls }))
         }
         "google" | "gemini" => {
-            let base = base_url.filter(|u| !u.trim().is_empty()).unwrap_or_else(|| "https://generativelanguage.googleapis.com".to_string());
+            let base = base.unwrap_or_else(|| "https://generativelanguage.googleapis.com".to_string());
             let url = format!("{}/v1beta/models/{}:generateContent?key={}", base.trim_end_matches('/'), model, key);
-            let body = serde_json::json!({ "contents": messages });
-            (url, body, Vec::new())
+            let mut system = String::new();
+            let mut contents = Vec::new();
+            for message in &messages {
+                let role = message["role"].as_str().unwrap_or("user");
+                match role {
+                    "system" => system.push_str(message["content"].as_str().unwrap_or("")),
+                    "user" => contents.push(serde_json::json!({"role": "user", "parts": google_parts(&message["content"])})),
+                    "assistant" => contents.push(serde_json::json!({"role": "model", "parts": google_parts(&message["content"])})),
+                    "tool" => contents.push(serde_json::json!({"role": "user", "parts": [{
+                        "functionResponse": {"name": message["name"].as_str().unwrap_or("tool"), "response": {"result": message["content"].as_str().unwrap_or("")}}
+                    }]})),
+                    _ => {}
+                }
+            }
+            let mut body = serde_json::json!({ "contents": contents });
+            if !system.is_empty() { body["systemInstruction"] = serde_json::json!({"parts": [{"text": system}]}); }
+            if tools.is_array() {
+                let list: Vec<serde_json::Value> = tools.as_array().unwrap().iter().map(|tool| serde_json::json!({
+                    "name": tool["name"],
+                    "description": tool["description"],
+                    "parameters": tool["parameters"],
+                })).collect();
+                body["tools"] = serde_json::json!([{ "functionDeclarations": list }]);
+            }
+            let response = post_json(&url, &[], &body)?;
+            let mut text = String::new();
+            let mut calls = Vec::new();
+            for part in response["candidates"][0]["content"]["parts"].as_array().cloned().unwrap_or_default() {
+                if let Some(value) = part["text"].as_str() { text.push_str(value); }
+                if part["functionCall"].is_object() {
+                    calls.push(serde_json::json!({
+                        "id": format!("call-{}", now_ms()),
+                        "name": part["functionCall"]["name"],
+                        "arguments": part["functionCall"]["args"],
+                    }));
+                }
+            }
+            Ok(serde_json::json!({ "text": text, "toolCalls": calls }))
         }
         _ => {
-            let base = base_url.filter(|u| !u.trim().is_empty()).unwrap_or_else(|| "https://api.openai.com/v1".to_string());
+            let base = base.unwrap_or_else(|| "https://api.openai.com/v1".to_string());
             let url = format!("{}/chat/completions", base.trim_end_matches('/'));
             let mut body = serde_json::json!({ "model": model, "messages": messages });
-            if let Some(tools) = tools {
-                body["tools"] = tools;
+            if tools.is_array() {
+                let list: Vec<serde_json::Value> = tools.as_array().unwrap().iter().map(|tool| serde_json::json!({
+                    "type": "function",
+                    "function": { "name": tool["name"], "description": tool["description"], "parameters": tool["parameters"] },
+                })).collect();
+                body["tools"] = serde_json::json!(list);
             }
-            (url, body, vec![("Authorization".to_string(), format!("Bearer {key}"))])
+            let response = post_json(&url, &[("Authorization", &format!("Bearer {key}"))], &body)?;
+            let message = &response["choices"][0]["message"];
+            let mut text = message["content"].as_str().unwrap_or("").to_string();
+            if text.is_empty() {
+                if let Some(parts) = message["content"].as_array() {
+                    for part in parts {
+                        if let Some(value) = part["text"].as_str() { text.push_str(value); }
+                    }
+                }
+            }
+            let mut calls = Vec::new();
+            for call in message["tool_calls"].as_array().cloned().unwrap_or_default() {
+                let arguments = call["function"]["arguments"].as_str()
+                    .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+                    .unwrap_or_else(|| serde_json::json!({}));
+                calls.push(serde_json::json!({
+                    "id": call["id"],
+                    "name": call["function"]["name"],
+                    "arguments": arguments,
+                }));
+            }
+            Ok(serde_json::json!({ "text": text, "toolCalls": calls }))
         }
-    };
+    }
+}
 
-    let mut request = ureq::post(&url).set("Content-Type", "application/json");
-    for (name, value) in &headers {
+fn post_json(url: &str, headers: &[(&str, &str)], body: &serde_json::Value) -> Result<serde_json::Value, String> {
+    let mut request = ureq::post(url).set("Content-Type", "application/json");
+    for (name, value) in headers {
         request = request.set(name, value);
     }
-    let response = request.send_json(body).map_err(|error| match error {
+    let response = request.send_json(body.clone()).map_err(|error| match error {
         ureq::Error::Status(code, response) => {
             let text = response.into_string().unwrap_or_default();
             let short: String = text.chars().take(300).collect();
@@ -541,6 +670,79 @@ fn ai_complete(
         ureq::Error::Transport(error) => format!("could not reach the model: {error}"),
     })?;
     response.into_json::<serde_json::Value>().map_err(|error| format!("the model's answer was not JSON: {error}"))
+}
+
+/// A user or assistant message in the shape Anthropic expects: text and images.
+fn anthropic_content(content: &serde_json::Value) -> serde_json::Value {
+    if let Some(text) = content.as_str() {
+        return serde_json::json!([{ "type": "text", "text": text }]);
+    }
+    let mut blocks = Vec::new();
+    for part in content.as_array().cloned().unwrap_or_default() {
+        match part["type"].as_str().unwrap_or("") {
+            "text" => blocks.push(serde_json::json!({"type": "text", "text": part["text"]})),
+            "image_url" => {
+                let url = part["image_url"]["url"].as_str().unwrap_or("");
+                if let Some(data) = url.strip_prefix("data:image/png;base64,") {
+                    blocks.push(serde_json::json!({
+                        "type": "image",
+                        "source": { "type": "base64", "media_type": "image/png", "data": data }
+                    }));
+                }
+            }
+            _ => {}
+        }
+    }
+    serde_json::Value::Array(blocks)
+}
+
+fn google_parts(content: &serde_json::Value) -> serde_json::Value {
+    if let Some(text) = content.as_str() {
+        return serde_json::json!([{ "text": text }]);
+    }
+    let mut parts = Vec::new();
+    for part in content.as_array().cloned().unwrap_or_default() {
+        match part["type"].as_str().unwrap_or("") {
+            "text" => parts.push(serde_json::json!({"text": part["text"]})),
+            "image_url" => {
+                let url = part["image_url"]["url"].as_str().unwrap_or("");
+                if let Some(data) = url.strip_prefix("data:image/png;base64,") {
+                    parts.push(serde_json::json!({"inline_data": {"mime_type": "image/png", "data": data}}));
+                }
+            }
+            _ => {}
+        }
+    }
+    serde_json::Value::Array(parts)
+}
+
+#[tauri::command]
+fn screen_png() -> Result<String, String> {
+    platform::screen_png()
+}
+
+/// One left click at a point on the primary screen, in physical pixels.
+#[tauri::command]
+fn input_click(x: i32, y: i32) -> Result<(), String> {
+    platform::input_click(x, y)
+}
+
+/// Type text into whatever has focus.
+#[tauri::command]
+fn input_type(text: String) -> Result<(), String> {
+    platform::input_type(&text)
+}
+
+/// Press one key or a chord like "ctrl+l".
+#[tauri::command]
+fn input_key(key: String) -> Result<(), String> {
+    platform::input_key(&key)
+}
+
+/// Scroll at a point: positive is up, negative is down, one notch is 120.
+#[tauri::command]
+fn input_scroll(x: i32, y: i32, delta: i32) -> Result<(), String> {
+    platform::input_scroll(x, y, delta)
 }
 
 #[tauri::command]
@@ -805,6 +1007,153 @@ mod platform {
             .to_lowercase();
         if stem.is_empty() { None } else { Some(stem) }
     }
+
+    /// A PNG of the primary screen as base64, straight out of PowerShell.
+    pub fn screen_png() -> Result<String, String> {
+        let script = concat!(
+            "$ErrorActionPreference = 'Stop'; ",
+            "Add-Type -AssemblyName System.Windows.Forms; ",
+            "Add-Type -AssemblyName System.Drawing; ",
+            "$b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; ",
+            "$bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height; ",
+            "$g = [System.Drawing.Graphics]::FromImage($bmp); ",
+            "$g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); ",
+            "$ms = New-Object System.IO.MemoryStream; ",
+            "$bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png); ",
+            "$g.Dispose(); $bmp.Dispose(); ",
+            "[Convert]::ToBase64String($ms.ToArray())"
+        );
+        let out = powershell(script)?;
+        let b64 = out.trim().to_string();
+        if b64.is_empty() { Err("the screen capture came back empty".to_string()) } else { Ok(b64) }
+    }
+
+    pub fn input_click(x: i32, y: i32) -> Result<(), String> {
+        let script = format!(
+            concat!(
+                "Add-Type 'using System; using System.Runtime.InteropServices; public class M {{ ",
+                "[DllImport(\"user32.dll\")] public static extern bool SetCursorPos(int x, int y); ",
+                "[DllImport(\"user32.dll\")] public static extern void mouse_event(uint f, uint dx, uint dy, int data, UIntPtr extra); }}'; ",
+                "[M]::SetCursorPos({x}, {y}) | Out-Null; Start-Sleep -Milliseconds 40; ",
+                "[M]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [M]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)"
+            ),
+            x = x,
+            y = y
+        );
+        powershell(&script).map(|_| ())
+    }
+
+    pub fn input_type(text: &str) -> Result<(), String> {
+        let script = format!(
+            "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('{}')",
+            sendkeys_escape(text)
+        );
+        powershell(&script).map(|_| ())
+    }
+
+    pub fn input_key(key: &str) -> Result<(), String> {
+        let chord = sendkeys_chord(key)?;
+        let script = format!(
+            "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('{chord}')"
+        );
+        powershell(&script).map(|_| ())
+    }
+
+    pub fn input_scroll(x: i32, y: i32, delta: i32) -> Result<(), String> {
+        let script = format!(
+            concat!(
+                "Add-Type 'using System; using System.Runtime.InteropServices; public class M2 {{ ",
+                "[DllImport(\"user32.dll\")] public static extern bool SetCursorPos(int x, int y); ",
+                "[DllImport(\"user32.dll\")] public static extern void mouse_event(uint f, uint dx, uint dy, int data, UIntPtr extra); }}'; ",
+                "[M2]::SetCursorPos({x}, {y}) | Out-Null; ",
+                "[M2]::mouse_event(2048, 0, 0, {delta}, [UIntPtr]::Zero)"
+            ),
+            x = x,
+            y = y,
+            delta = delta
+        );
+        powershell(&script).map(|_| ())
+    }
+
+    fn powershell(script: &str) -> Result<String, String> {
+        let output = std::process::Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-WindowStyle",
+                "Hidden",
+                "-Command",
+                script,
+            ])
+            .output()
+            .map_err(|error| format!("PowerShell would not start: {error}"))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let reason = first_useful_line(&stderr);
+            return Err(if reason.is_empty() { "the input did nothing and said nothing".to_string() } else { reason });
+        }
+        Ok(String::from_utf8_lossy(&output.stdout).to_string())
+    }
+
+    /// SendKeys reads + ^ % ~ ( ) { } [ ] as instructions, so every one of them
+    /// is wrapped in braces to arrive as the character itself.
+    fn sendkeys_escape(text: &str) -> String {
+        let mut out = String::new();
+        for ch in text.chars() {
+            match ch {
+                '+' | '^' | '%' | '~' | '(' | ')' | '{' | '}' | '[' | ']' => {
+                    out.push('{');
+                    out.push(ch);
+                    out.push('}');
+                }
+                '\n' => out.push_str("{ENTER}"),
+                '\r' => {}
+                other => out.push(other),
+            }
+        }
+        out
+    }
+
+    /// "ctrl+l" is ^l, "alt+tab" is %{TAB}, "enter" is {ENTER}.
+    fn sendkeys_chord(key: &str) -> Result<String, String> {
+        let parts: Vec<String> = key.split('+').map(|part| part.trim().to_lowercase()).collect();
+        let mut prefix = String::new();
+        let mut main = String::new();
+        for part in &parts {
+            match part.as_str() {
+                "ctrl" | "control" => prefix.push('^'),
+                "alt" => prefix.push('%'),
+                "shift" => prefix.push('+'),
+                "cmd" | "win" | "meta" => prefix.push('^'),
+                other => main = sendkeys_named(other).unwrap_or_else(|| other.to_string()),
+            }
+        }
+        if main.is_empty() { return Err(format!("{key} is not a key I know")); }
+        Ok(format!("{prefix}{main}"))
+    }
+
+    fn sendkeys_named(name: &str) -> Option<String> {
+        let named = match name {
+            "enter" | "return" => "{ENTER}",
+            "tab" => "{TAB}",
+            "esc" | "escape" => "{ESC}",
+            "space" => " ",
+            "backspace" => "{BACKSPACE}",
+            "delete" | "del" => "{DELETE}",
+            "up" => "{UP}",
+            "down" => "{DOWN}",
+            "left" => "{LEFT}",
+            "right" => "{RIGHT}",
+            "home" => "{HOME}",
+            "end" => "{END}",
+            "pageup" => "{PGUP}",
+            "pagedown" => "{PGDN}",
+            _ => return None,
+        };
+        Some(named.to_string())
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -945,6 +1294,115 @@ mod platform {
                 reason
             })
         }
+    }
+
+    pub fn screen_png() -> Result<String, String> {
+        let path = std::env::temp_dir().join(format!("wisp-look-{}.png", super::now_ms()));
+        let path_text = path.to_string_lossy().to_string();
+        run("screencapture", &["-x", "-t", "png", &path_text])?;
+        let bytes = std::fs::read(&path).map_err(|error| error.to_string())?;
+        let _ = std::fs::remove_file(&path);
+        Ok(super::base64(&bytes))
+    }
+
+    pub fn input_click(x: i32, y: i32) -> Result<(), String> {
+        use std::ffi::c_void;
+        #[repr(C)]
+        struct Point { x: f64, y: f64 }
+        #[link(name = "CoreGraphics", kind = "framework")]
+        unsafe extern "C" {
+            fn CGEventCreateMouseEvent(source: *const c_void, kind: u32, point: Point, button: u32) -> *mut c_void;
+            fn CGEventPost(tap: u32, event: *mut c_void);
+        }
+        #[link(name = "CoreFoundation", kind = "framework")]
+        unsafe extern "C" {
+            fn CFRelease(value: *const c_void);
+        }
+        unsafe {
+            for kind in [1_u32, 2_u32] {
+                let event = CGEventCreateMouseEvent(std::ptr::null(), kind, Point { x: x as f64, y: y as f64 }, 0);
+                if event.is_null() { return Err("macOS would not make the click".to_string()); }
+                CGEventPost(0, event);
+                CFRelease(event);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn input_type(text: &str) -> Result<(), String> {
+        // Through System Events, which needs Accessibility permission for Wisp.
+        run(
+            "osascript",
+            &[
+                "-e",
+                "on run argv",
+                "-e",
+                "tell application \"System Events\" to keystroke (item 1 of argv)",
+                "-e",
+                "end run",
+                text,
+            ],
+        )
+    }
+
+    pub fn input_key(key: &str) -> Result<(), String> {
+        let parts: Vec<String> = key.split('+').map(|part| part.trim().to_lowercase()).collect();
+        let mut modifiers: Vec<&str> = Vec::new();
+        let mut name = String::new();
+        for part in &parts {
+            match part.as_str() {
+                "cmd" | "command" | "meta" => modifiers.push("command down"),
+                "ctrl" | "control" => modifiers.push("control down"),
+                "alt" | "option" => modifiers.push("option down"),
+                "shift" => modifiers.push("shift down"),
+                other => name = other.to_string(),
+            }
+        }
+        let code = mac_key_code(&name).ok_or_else(|| format!("{key} is not a key I know"))?;
+        let script = if modifiers.is_empty() {
+            format!("tell application \"System Events\" to key code {code}")
+        } else {
+            format!("tell application \"System Events\" to key code {code} using {{{}}}", modifiers.join(", "))
+        };
+        run("osascript", &["-e", &script])
+    }
+
+    pub fn input_scroll(x: i32, y: i32, delta: i32) -> Result<(), String> {
+        use std::ffi::c_void;
+        #[link(name = "CoreGraphics", kind = "framework")]
+        unsafe extern "C" {
+            fn CGEventCreateScrollWheelEvent(source: *const c_void, units: u32, count: u32, wheel1: i32, ...) -> *mut c_void;
+            fn CGEventSetLocation(event: *mut c_void, point: [f64; 2]);
+            fn CGEventPost(tap: u32, event: *mut c_void);
+        }
+        #[link(name = "CoreFoundation", kind = "framework")]
+        unsafe extern "C" {
+            fn CFRelease(value: *const c_void);
+        }
+        unsafe {
+            let event = CGEventCreateScrollWheelEvent(std::ptr::null(), 0, 1, delta / 120);
+            if event.is_null() { return Err("macOS would not make the scroll".to_string()); }
+            CGEventSetLocation(event, [x as f64, y as f64]);
+            CGEventPost(0, event);
+            CFRelease(event);
+        }
+        Ok(())
+    }
+
+    fn mac_key_code(name: &str) -> Option<u32> {
+        let code = match name {
+            "a" => 0, "s" => 1, "d" => 2, "f" => 3, "h" => 4, "g" => 5, "z" => 6, "x" => 7,
+            "c" => 8, "v" => 9, "b" => 11, "q" => 12, "w" => 13, "e" => 14, "r" => 15,
+            "y" => 16, "t" => 17, "1" => 18, "2" => 19, "3" => 20, "4" => 21, "6" => 22,
+            "5" => 23, "9" => 25, "7" => 26, "8" => 28, "0" => 29, "o" => 31, "u" => 32,
+            "i" => 34, "p" => 35, "l" => 37, "j" => 38, "k" => 40, "n" => 45, "m" => 46,
+            "enter" | "return" => 36, "tab" => 48, "space" => 49, "backspace" => 51,
+            "esc" | "escape" => 53, "delete" | "del" => 117, "left" => 123, "right" => 124,
+            "down" => 125, "up" => 126, "home" => 115, "end" => 119, "pageup" => 116,
+            "pagedown" => 121, "-" => 27, "=" => 24, "," => 43, "." => 47, "/" => 44,
+            _ => return None,
+        };
+        Some(code)
     }
 }
 
@@ -1090,6 +1548,76 @@ mod platform {
             })
         }
     }
+
+    pub fn screen_png() -> Result<String, String> {
+        let path = std::env::temp_dir().join(format!("wisp-look-{}.png", super::now_ms()));
+        let path_text = path.to_string_lossy().to_string();
+        let attempts: [(&str, Vec<&str>); 3] = [
+            ("grim", vec![path_text.as_str()]),
+            ("import", vec!["-window", "root", path_text.as_str()]),
+            ("gnome-screenshot", vec!["-f", path_text.as_str()]),
+        ];
+        let mut last = "no screenshot tool was available (grim, ImageMagick import or gnome-screenshot)".to_string();
+        for (program, args) in attempts {
+            match run(program, &args) {
+                Ok(()) => {
+                    if let Ok(bytes) = std::fs::read(&path) {
+                        let _ = std::fs::remove_file(&path);
+                        return Ok(super::base64(&bytes));
+                    }
+                    last = format!("{program} ran but wrote no file");
+                }
+                Err(reason) => last = reason,
+            }
+        }
+        Err(last)
+    }
+
+    pub fn input_click(x: i32, y: i32) -> Result<(), String> {
+        let position = format!("{x},{y}");
+        run("xdotool", &["mousemove", &position, "click", "1"])
+    }
+
+    pub fn input_type(text: &str) -> Result<(), String> {
+        run("xdotool", &["type", "--delay", "12", "--", text])
+    }
+
+    pub fn input_key(key: &str) -> Result<(), String> {
+        let chord = key
+            .split('+')
+            .map(|part| match part.trim().to_lowercase().as_str() {
+                "ctrl" | "control" => "ctrl".to_string(),
+                "alt" | "option" => "alt".to_string(),
+                "shift" => "shift".to_string(),
+                "cmd" | "win" | "meta" => "super".to_string(),
+                "esc" | "escape" => "Escape".to_string(),
+                "enter" | "return" => "Return".to_string(),
+                "tab" => "Tab".to_string(),
+                "space" => "space".to_string(),
+                "backspace" => "BackSpace".to_string(),
+                "delete" | "del" => "Delete".to_string(),
+                "up" => "Up".to_string(),
+                "down" => "Down".to_string(),
+                "left" => "Left".to_string(),
+                "right" => "Right".to_string(),
+                other => other.to_string(),
+            })
+            .collect::<Vec<String>>()
+            .join("+");
+        run("xdotool", &["key", &chord])
+    }
+
+    pub fn input_scroll(x: i32, y: i32, delta: i32) -> Result<(), String> {
+        let position = format!("{x},{y}");
+        // One wheel notch is 120; xdotool's button 4 is up and 5 is down.
+        let button = if delta >= 0 { "4" } else { "5" };
+        let notches = (delta.abs() / 120).max(1);
+        run("xdotool", &["mousemove", &position])?;
+        for _ in 0..notches {
+            run("xdotool", &["click", button])?;
+        }
+        Ok(())
+    }
 }
 
 #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
@@ -1107,6 +1635,26 @@ mod platform {
     /// And no actions: a clear answer is better than half an action.
     pub fn perform(_action: &str, _target: Option<&str>) -> Result<String, String> {
         Err("he cannot do things on this platform yet".to_string())
+    }
+
+    pub fn screen_png() -> Result<String, String> {
+        Err("no screen capture on this platform".to_string())
+    }
+
+    pub fn input_click(_x: i32, _y: i32) -> Result<(), String> {
+        Err("no input on this platform".to_string())
+    }
+
+    pub fn input_type(_text: &str) -> Result<(), String> {
+        Err("no input on this platform".to_string())
+    }
+
+    pub fn input_key(_key: &str) -> Result<(), String> {
+        Err("no input on this platform".to_string())
+    }
+
+    pub fn input_scroll(_x: i32, _y: i32, _delta: i32) -> Result<(), String> {
+        Err("no input on this platform".to_string())
     }
 }
 
@@ -1149,6 +1697,11 @@ pub fn run() {
             load_actions,
             perform_action,
             ai_complete,
+            screen_png,
+            input_click,
+            input_type,
+            input_key,
+            input_scroll,
             quit_app
         ])
         .run(tauri::generate_context!())

@@ -6,6 +6,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ACTION_ITEMS, mayDo, performAction, recordAction } from './actions';
+import { runAgentTask } from './agent';
 import { createBubble } from './bubble';
 import { characterSvg } from './character';
 import { cancelEdgeWalk, walkAcross, walkAlongEdge } from './edges';
@@ -124,7 +125,97 @@ async function boot(): Promise<void> {
 
   const bubbleRoot = must('bubble');
   const bubbleText = must('bubble-text');
+  const bubbleInput = must('bubble-input') as HTMLInputElement;
   const bubble = createBubble(bubbleRoot, bubbleText, settings.bubble);
+
+  // The request entry: clicking him opens a line inside his bubble, and what
+  // Page types there is the request. A click on him while he is working stops.
+  let asking = false;
+  let taskRunning = false;
+  let taskStop = false;
+
+  function openAsk(): void {
+    if (asking) return;
+    asking = true;
+    bubble.hide();
+    bubbleRoot.classList.add('is-showing', 'has-input');
+    document.body.classList.add('has-bubble');
+    bubbleText.textContent = 'What do you want me to do?';
+    bubbleInput.value = '';
+    bubbleInput.hidden = false;
+    if (isTauri()) void resizeKeepingCentre(340, sizePx(settings.size) + 40);
+    window.setTimeout(() => bubbleInput.focus(), 30);
+  }
+
+  function closeAsk(): void {
+    if (!asking) return;
+    asking = false;
+    bubbleInput.hidden = true;
+    bubbleInput.value = '';
+    bubbleRoot.classList.remove('has-input');
+    bubble.hide();
+    if (isTauri()) void resizeKeepingCentre(sizePx(settings.size));
+  }
+
+  async function submitAsk(): Promise<void> {
+    const text = bubbleInput.value.trim();
+    closeAsk();
+    if (text.length === 0) return;
+    await runTask(text);
+  }
+
+  async function runTask(request: string): Promise<void> {
+    if (!mayDo(settings)) {
+      void speak('That one is switched off in my settings.', 'sleepy');
+      return;
+    }
+    if (settings.aiModel.trim().length === 0 || settings.aiKey.trim().length === 0) {
+      void speak('I need a model and a key in my settings first.', 'sleepy');
+      return;
+    }
+    if (taskRunning) {
+      void speak('I am already doing something.', 'sleepy');
+      return;
+    }
+    taskRunning = true;
+    taskStop = false;
+    wisp.setDriving(true);
+    void speak('On it.', 'curious');
+    await recordAction('task', `asked: ${request}`);
+    try {
+      const summary = await runAgentTask(
+        request,
+        {
+          provider: settings.aiProvider,
+          baseUrl: settings.aiBaseUrl,
+          model: settings.aiModel,
+          key: settings.aiKey,
+        },
+        {
+          speak: (text, expression) => speak(text, (expression as Expression | undefined) ?? 'happy'),
+          record: (action, detail) => recordAction(action, detail),
+          stopped: () => taskStop,
+          ask: (what) => askFirst(what),
+        },
+      );
+      if (summary.length > 0 && !taskStop) void speak(summary, 'happy');
+    } catch (error) {
+      void speak(`Something went wrong. ${describe(error)}`, 'sleepy');
+    } finally {
+      taskRunning = false;
+      wisp.setDriving(false);
+    }
+  }
+
+  bubbleInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      void submitAsk();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      closeAsk();
+    }
+  });
 
   const wisp = createWisp(document.documentElement, {
     reducedMotion: motionPreference.matches,
@@ -233,15 +324,34 @@ async function boot(): Promise<void> {
   document.addEventListener('pointerup', (event) => {
     if (!pressed || event.button !== 0) return;
     pressed = null;
+    // Typing inside the bubble is not a click on him.
+    if (event.target === bubbleInput) return;
     // A click while he is asking is the yes, and does not also poke him.
     if (consent !== null) {
       consent(true);
       bubble.hide();
       return;
     }
+    // A click on him while he is working is the stop.
+    if (taskRunning) {
+      taskStop = true;
+      bubble.hide();
+      return;
+    }
+    if (asking) {
+      bubbleInput.focus();
+      return;
+    }
     // A click on him is also how a reminder is put away: the bubble waits for
     // Page, and this is him saying he has read it.
     bubble.hide();
+    // Clicking him with the switch on is how a request is made. Otherwise the
+    // click is just a poke.
+    if (mayDo(settings) && isTauri()) {
+      openAsk();
+      wisp.poke();
+      return;
+    }
     wisp.poke();
     if (Math.random() < 0.3) {
       const line = POKE_LINES[Math.floor(Math.random() * POKE_LINES.length)];
@@ -256,6 +366,15 @@ async function boot(): Promise<void> {
     if (event.key !== 'Escape') return;
     if (consent !== null) {
       consent(false);
+      bubble.hide();
+      return;
+    }
+    if (asking) {
+      closeAsk();
+      return;
+    }
+    if (taskRunning) {
+      taskStop = true;
       bubble.hide();
     }
   });
@@ -292,6 +411,9 @@ async function boot(): Promise<void> {
       await listen<{ id: string; target?: string }>(TRY_EVENT, (event) =>
         void runAction(event.payload.id, event.payload.target),
       );
+      await listen('wisp:stop', () => {
+        taskStop = true;
+      });
     } catch (error) {
       console.error('Wisp could not listen for a change from the settings window', error);
     }
