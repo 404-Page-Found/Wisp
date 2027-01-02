@@ -611,7 +611,7 @@ fn ai_complete(
                 if let Some(value) = part["text"].as_str() { text.push_str(value); }
                 if part["functionCall"].is_object() {
                     calls.push(serde_json::json!({
-                        "id": format!("call-{}", super::now_ms()),
+                        "id": format!("call-{}", now_ms()),
                         "name": part["functionCall"]["name"],
                         "arguments": part["functionCall"]["args"],
                     }));
