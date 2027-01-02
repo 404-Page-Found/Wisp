@@ -20,7 +20,7 @@ import { emit, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ACTION_FAMILIES, ACTION_ITEMS, loadActions, whenLabel } from './actions';
 import { BUBBLE_STYLES, type BubbleStyle } from './bubble';
-import { skinMarkup, SKIN_OPTIONS, type SkinId } from './skin';
+import { skinMarkup } from './skin';
 import {
   appLabel,
   busiestHourValue,
@@ -128,10 +128,6 @@ async function boot(): Promise<void> {
   let tasks: TaskStore = await loadTasks();
 
   previewPet.innerHTML = skinMarkup(settings.skin, '', true);
-  const selectSkin = buildSegmented<SkinId>(must('skin-options'), SKIN_OPTIONS, (skin) => {
-    previewPet.innerHTML = skinMarkup(skin, '', true);
-    void update({ skin });
-  });
   const selectSize = buildSegmented<WispSize>(
     must('size-options'),
     SIZE_OPTIONS,
@@ -653,7 +649,6 @@ async function boot(): Promise<void> {
   }
 
   function render(): void {
-    selectSkin(settings.skin);
     selectSize(settings.size);
     selectTheme(settings.theme);
     selectBubble(settings.bubble);
