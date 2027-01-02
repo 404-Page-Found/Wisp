@@ -779,7 +779,10 @@ mod platform {
                 run("open", &[path])?;
                 Ok(format!("opened {path}"))
             }
-            "media" => Err("media keys are not wired up on macOS yet".to_string()),
+            "media" => {
+                tap_media()?;
+                Ok("sent play/pause".to_string())
+            }
             "volume-up" => {
                 run(
                     "osascript",
@@ -820,6 +823,47 @@ mod platform {
         }
     }
 
+    /// A press and release of the play/pause key, as a system-defined event.
+    ///
+    /// Posting one is the same thing the keyboard does; macOS only lets an app
+    /// post it with Accessibility permission granted to Wisp, and without that
+    /// the event is dropped.
+    fn tap_media() -> Result<(), String> {
+        use std::ffi::c_void;
+        #[link(name = "CoreGraphics", kind = "framework")]
+        unsafe extern "C" {
+            fn CGEventCreate(source: *const c_void) -> *mut c_void;
+            fn CGEventSetType(event: *mut c_void, kind: u32);
+            fn CGEventSetIntegerValueField(event: *mut c_void, field: u32, value: i64);
+            fn CGEventPost(tap: u32, event: *mut c_void);
+        }
+        #[link(name = "CoreFoundation", kind = "framework")]
+        unsafe extern "C" {
+            fn CFRelease(value: *const c_void);
+        }
+        // From IOKit's ev_keymap.h: a system-defined event carrying the play
+        // key's type, then down and up.
+        const NX_SYSDEFINED: u32 = 14;
+        const NX_KEYTYPE_FIELD: u32 = 0;
+        const NX_KEYDOWN_FIELD: u32 = 1;
+        const NX_KEYTYPE_PLAY: i64 = 16;
+        const K_CG_HID_EVENT_TAP: u32 = 0;
+        unsafe {
+            for down in [1_i64, 0_i64] {
+                let event = CGEventCreate(std::ptr::null());
+                if event.is_null() {
+                    return Err("macOS would not make the key event".to_string());
+                }
+                CGEventSetType(event, NX_SYSDEFINED);
+                CGEventSetIntegerValueField(event, NX_KEYTYPE_FIELD, NX_KEYTYPE_PLAY);
+                CGEventSetIntegerValueField(event, NX_KEYDOWN_FIELD, down);
+                CGEventPost(K_CG_HID_EVENT_TAP, event);
+                CFRelease(event);
+            }
+        }
+        Ok(())
+    }
+
     fn run(program: &str, args: &[&str]) -> Result<(), String> {
         let output = std::process::Command::new(program)
             .args(args)
@@ -838,9 +882,153 @@ mod platform {
     }
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(target_os = "linux")]
 mod platform {
-    /// No foreground-app read on this platform yet, so he never reacts to one.
+    use std::process::Command;
+
+    /// The app in front, by the window class X11 reports for the active window.
+    ///
+    /// xprop is part of every X11 desktop's base tools. Wayland does not let one
+    /// app ask what another has focused, so there this answers None and he
+    /// simply never reacts to a window change.
+    pub fn active_app_name() -> Option<String> {
+        let id = active_window_id()?;
+        let out = Command::new("xprop")
+            .args(["-id", &id, "-notype", "WM_CLASS"])
+            .output()
+            .ok()?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        // WM_CLASS(STRING) = "firefox", "Firefox"
+        let last = text.split('=').nth(1)?.split(',').last()?;
+        let name = last.trim().trim_matches('"').trim().to_lowercase();
+        if name.is_empty() { None } else { Some(name) }
+    }
+
+    /// The active window's title, which is only asked for when the
+    /// window-titles rung is switched on. X11 only, like the app read.
+    pub fn active_window_title() -> Option<String> {
+        let id = active_window_id()?;
+        let out = Command::new("xprop")
+            .args(["-id", &id, "-notype", "_NET_WM_NAME"])
+            .output()
+            .ok()?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        let value = text.split('=').nth(1)?.trim().trim_matches('"').to_string();
+        if value.is_empty() { None } else { Some(value) }
+    }
+
+    fn active_window_id() -> Option<String> {
+        let out = Command::new("xprop")
+            .args(["-root", "-notype", "_NET_ACTIVE_WINDOW"])
+            .output()
+            .ok()?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        let id = text.split('#').nth(1)?.trim().to_string();
+        if id.starts_with("0x") { Some(id) } else { None }
+    }
+
+    /// The same named actions, through the tools a Linux desktop already has:
+    /// xdg-open, playerctl for the media key, wpctl or pactl or amixer for the
+    /// volume, and grim or ImageMagick or gnome-screenshot for the capture.
+    /// Each one says what is missing rather than pretending it worked.
+    pub fn perform(action: &str, target: Option<&str>) -> Result<String, String> {
+        match action {
+            "open" => {
+                let path = target.ok_or_else(|| "there was nothing to open".to_string())?;
+                run("xdg-open", &[path])?;
+                Ok(format!("opened {path}"))
+            }
+            "media" => {
+                run("playerctl", &["play-pause"])
+                    .map_err(|_| "no media player answered (playerctl is how Linux controls one)".to_string())?;
+                Ok("sent play/pause".to_string())
+            }
+            "volume-up" => {
+                volume("5%+", "+5%", "5%+")?;
+                Ok("turned the volume up".to_string())
+            }
+            "volume-down" => {
+                volume("5%-", "-5%", "5%-")?;
+                Ok("turned the volume down".to_string())
+            }
+            "volume-mute" => {
+                mute()?;
+                Ok("muted it".to_string())
+            }
+            "screenshot" => screenshot(),
+            other => Err(format!("{other} is not one of his actions")),
+        }
+    }
+
+    fn volume(wpctl: &str, pactl: &str, amixer: &str) -> Result<(), String> {
+        if run("wpctl", &["set-volume", "@DEFAULT_AUDIO_SINK@", wpctl]).is_ok() {
+            return Ok(());
+        }
+        if run("pactl", &["set-sink-volume", "@DEFAULT_SINK@", pactl]).is_ok() {
+            return Ok(());
+        }
+        run("amixer", &["-q", "sset", "Master", amixer])
+            .map_err(|_| "no volume control answered (wpctl, pactl or amixer)".to_string())
+    }
+
+    fn mute() -> Result<(), String> {
+        if run("wpctl", &["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]).is_ok() {
+            return Ok(());
+        }
+        if run("pactl", &["set-sink-mute", "@DEFAULT_SINK@", "toggle"]).is_ok() {
+            return Ok(());
+        }
+        run("amixer", &["-q", "sset", "Master", "toggle"])
+            .map_err(|_| "no volume control answered (wpctl, pactl or amixer)".to_string())
+    }
+
+    fn screenshot() -> Result<String, String> {
+        let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
+        let dir = format!("{home}/Pictures");
+        let _ = std::fs::create_dir_all(&dir);
+        let path = format!("{dir}/wisp-{}.png", super::now_ms());
+        // Wayland first, then X11 through ImageMagick, then GNOME's own tool.
+        let attempts: [(&str, Vec<&str>); 3] = [
+            ("grim", vec![path.as_str()]),
+            ("import", vec!["-window", "root", path.as_str()]),
+            ("gnome-screenshot", vec!["-f", path.as_str()]),
+        ];
+        let mut last = "no screenshot tool was available (grim, ImageMagick import or gnome-screenshot)".to_string();
+        for (program, args) in attempts {
+            match run(program, &args) {
+                Ok(()) => {
+                    if std::path::Path::new(&path).exists() {
+                        return Ok(format!("saved a screenshot to {path}"));
+                    }
+                    last = format!("{program} ran but wrote no file");
+                }
+                Err(reason) => last = reason,
+            }
+        }
+        Err(last)
+    }
+
+    fn run(program: &str, args: &[&str]) -> Result<(), String> {
+        let output = Command::new(program)
+            .args(args)
+            .output()
+            .map_err(|error| error.to_string())?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            let reason = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            Err(if reason.is_empty() {
+                format!("{program} failed")
+            } else {
+                reason
+            })
+        }
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
+mod platform {
+    /// No foreground-app read on this platform, so he never reacts to one.
     pub fn active_app_name() -> Option<String> {
         None
     }
@@ -850,8 +1038,7 @@ mod platform {
         None
     }
 
-    /// And no actions: Linux is a bonus, not a promise, and a clear answer is
-    /// better than half an action.
+    /// And no actions: a clear answer is better than half an action.
     pub fn perform(_action: &str, _target: Option<&str>) -> Result<String, String> {
         Err("he cannot do things on this platform yet".to_string())
     }

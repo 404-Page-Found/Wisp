@@ -1,6 +1,6 @@
 # Wisp
 
-Wisp is a small desktop companion built with Tauri 2 and TypeScript, for Windows and macOS. It is a frameless, transparent, always-on-top window that holds nothing but the wisp itself: a round orb that breathes, blinks, hops, strolls, watches the cursor and trails four drifting embers. He speaks from a bubble above his head, and everything about how he looks and behaves lives in a settings window of its own.
+Wisp is a small desktop companion built with Tauri 2 and TypeScript, for Windows, macOS and Linux. It is a frameless, transparent, always-on-top window that holds nothing but the wisp itself: a round orb that breathes, blinks, hops, strolls, watches the cursor and trails four drifting embers. He speaks from a bubble above his head, and everything about how he looks and behaves lives in a settings window of its own.
 
 The character is drawn in code (inline SVG plus CSS animation), so it changes colour instantly and never reloads an image. The seven illustrations in `assets/mascot/` are the source art the vector character was matched to.
 
@@ -109,7 +109,7 @@ Everything he does is written to `actions.jsonl` beside the other records, prune
 - **Three sizes.** Small (92 px), Medium (120 px, the default) and Large (148 px), from the right-click menu or the settings window. The scale has come down twice, each time by one place: what used to be the middle size is now the largest, because even 176 took up more of the desktop than it should. He grows and shrinks around his middle, so he stays where he was on screen, and the character is drawn at any size rather than being scaled up as a picture.
 - **Start at login.** A toggle in the settings window and a check item in the right-click menu, both writing the operating system's own autostart entry: a Run key on Windows, a LaunchAgent on macOS, a desktop autostart entry on Linux. The OS entry is the only record, so both surfaces always show what will actually happen.
 
-In `npm run dev` in a plain browser the cursor is only visible while the pointer is over the window, because a page cannot read the global cursor position; the desktop app reads it from the window API. The foreground-app read is Windows only for now, so elsewhere he is quiet rather than wrong.
+In `npm run dev` in a plain browser the cursor is only visible while the pointer is over the window, because a page cannot read the global cursor position; the desktop app reads it from the window API. The foreground-app read is Windows, macOS and X11 Linux (Wayland does not let an app ask what has focus), so elsewhere he is quiet rather than wrong.
 
 ## Where things live
 

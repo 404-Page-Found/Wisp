@@ -6,13 +6,14 @@ arrives.
 
 ## The stack
 
-Tauri 2 and TypeScript, MIT licensed. Windows and macOS are the two supported
-platforms, and both are built by CI on every push. macOS is build-verified only:
-CI compiles and packages it, and nobody has run it on a real Mac yet, so treat
-what it does there as untested until someone does. The reaction to the app you
-switch to is implemented on both: the foreground process name on Windows, the
-frontmost application on macOS. Window titles are Windows only. Linux comes out
-of the same source and is a bonus, not a promise.
+Tauri 2 and TypeScript, MIT licensed. Windows, macOS and Linux are the three
+supported platforms, and all three are built by CI on every push. macOS and
+Linux are build-verified only: CI compiles and packages them, and nobody has run
+them on real hardware yet, so treat what they do there as untested until someone
+does. The reaction to the app you switch to is implemented on all three: the
+foreground process name on Windows, the frontmost application on macOS, and the
+active window's class on Linux (X11; Wayland does not say). Window titles are on
+Windows and X11.
 
 ## What Wisp is for
 
@@ -90,6 +91,6 @@ exists; this table is only a summary of it.
 | 1. Foundation | Done. Scaffold, character, drag and poke, the bubble with three styles and two skins, and a window he moves himself: a short stroll across the desktop every minute or so, staying on his monitor, and a walk along the top or bottom edge when he is already parked on one. |
 | 2. Aliveness | Done. Wandering, reactions to a poke, the cursor and the app you are in, sleep and wake, the bubble, the first-run personality picker, and a face for every line. The app reaction reads the process name only. |
 | 3. Knowing you | Partial. A local record of when and which app was in front, thirty days of it, with the page that shows it back and the two switches that decide whether titles and file names join it. No file contents behind the deeper switch yet, no LLM, and the personality does not shift as it learns. |
-| 4. Handoff tasks | In two halves. The first is done: reminders, timers and Watch this, from the right-click menu and the Reminders tab. The second is computer use, redefined by Page on 2 January: doing the work, not just holding it. Layer 1 (his own windows) and layer 2 (named actions in named apps: open, media keys, volume, screenshot) are in, with the master switch, the per-action switches, the ask-first question, the driving look and the action log. Layer 3, free-form computer use, needs the AI phase. |
+| 4. Handoff tasks | In two halves. The first is done: reminders, timers and Watch this, from the right-click menu and the Reminders tab. The second is computer use, redefined by Page on 2 January: doing the work, not just holding it. Layer 1 (his own windows) and layer 2 (named actions in named apps: open, media keys, volume, screenshot) are in on all three platforms, with the master switch, the ask-first question, the driving look and the action log. Layer 3, free-form computer use, is in progress. |
 | 5. Creatures | Partial. Seven colourways and three sizes. No other pets, no skins. |
 | AI | Not started. Offline works because there is no AI yet. |
