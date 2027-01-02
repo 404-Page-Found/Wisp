@@ -724,3 +724,19 @@ body { overflow: hidden; }
   gap: 6px;
   margin-bottom: 8px;
 }
+
+.diag__result {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.diag__result .note {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.diag__result .button { flex: none; }

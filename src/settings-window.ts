@@ -115,6 +115,7 @@ async function boot(): Promise<void> {
   const diagOpenPath = must('diag-open-path') as HTMLInputElement;
   const diagOpenGo = must('diag-open-go') as HTMLButtonElement;
   const diagResult = must('diag-result');
+  const diagCopy = must('diag-copy') as HTMLButtonElement;
   const actionsLog = must('actions-log');
 
   /** Which tab is open, so a refresh only redraws the page Page can see. */
@@ -210,6 +211,7 @@ async function boot(): Promise<void> {
     diagnosticButtons.append(button);
   }
   diagOpenGo.addEventListener('click', () => void tryAction('open', diagOpenPath.value.trim()));
+  diagCopy.addEventListener('click', () => void copyDiagnostic());
   diagOpenPath.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') void tryAction('open', diagOpenPath.value.trim());
   });
@@ -549,6 +551,28 @@ async function boot(): Promise<void> {
    * system: the switches, the asking and the record are his, and a diagnostic
    * that skipped them would be testing something other than what he does.
    */
+  /** Copy the last diagnostic line, so a bug report can carry it. */
+  async function copyDiagnostic(): Promise<void> {
+    const text = diagResult.textContent ?? '';
+    if (text.length === 0) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      diagCopy.textContent = 'Copied';
+    } catch {
+      // A webview without the clipboard API can still copy a selection.
+      const range = document.createRange();
+      range.selectNodeContents(diagResult);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      const ok = document.execCommand('copy');
+      diagCopy.textContent = ok ? 'Copied' : 'Could not copy';
+    }
+    window.setTimeout(() => {
+      diagCopy.textContent = 'Copy';
+    }, 2000);
+  }
+
   async function tryAction(id: string, target?: string): Promise<void> {
     diagResult.textContent = 'Asked Wisp\u2026';
     if (!isTauri()) return;
