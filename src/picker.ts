@@ -6,7 +6,7 @@
  * grows for the question and shrinks back afterwards, since two readable cards
  * do not fit in the 240 px he lives in.
  */
-import { decorativeCharacterSvg } from './character';
+import { skinMarkup } from './skin';
 import { PERSONALITIES, type Personality } from './personality';
 
 export interface PickerOptions {
@@ -29,7 +29,7 @@ export function createPicker(
       card.type = 'button';
       card.className = `picker__card picker__card--${personality.id}`;
       card.innerHTML = `
-        <span class="picker__pet">${decorativeCharacterSvg()}</span>
+        <span class="picker__pet">${skinMarkup('glass', '', true)}</span>
         <span class="picker__name">${personality.label}</span>
         <span class="picker__desc">${personality.description}</span>
       `;

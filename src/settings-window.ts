@@ -21,7 +21,6 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ACTION_FAMILIES, ACTION_ITEMS, loadActions, whenLabel } from './actions';
 import { BUBBLE_STYLES, type BubbleStyle } from './bubble';
 import { skinMarkup, SKIN_OPTIONS, type SkinId } from './skin';
-import { COLOURWAYS, paletteFor, type ColourId } from './colours';
 import {
   appLabel,
   busiestHourValue,
@@ -82,8 +81,6 @@ async function boot(): Promise<void> {
   let startup = await startsAtLogin();
   const theme = createTheme(settings.theme);
 
-  const colourLabel = must('colour-label');
-  const preview = must('preview');
   const previewPet = must('preview-pet');
   const previewBubble = must('preview-bubble');
   const previewText = must('preview-text');
@@ -131,25 +128,10 @@ async function boot(): Promise<void> {
   let tasks: TaskStore = await loadTasks();
 
   previewPet.innerHTML = skinMarkup(settings.skin, '', true);
-  const colourField = must('colour-swatches').closest<HTMLElement>('.field');
-  const syncColourEnabled = (skin: SkinId): void => {
-    const enabled = skin === 'classic';
-    if (colourField) {
-      colourField.classList.toggle('is-disabled', !enabled);
-      colourField.setAttribute('aria-disabled', String(!enabled));
-      colourField.title = enabled ? '' : 'The painted Glass skin keeps its own colours.';
-    }
-    for (const button of Array.from(must('colour-swatches').querySelectorAll<HTMLButtonElement>('button'))) {
-      button.disabled = !enabled;
-    }
-  };
   const selectSkin = buildSegmented<SkinId>(must('skin-options'), SKIN_OPTIONS, (skin) => {
     previewPet.innerHTML = skinMarkup(skin, '', true);
-    syncColourEnabled(skin);
     void update({ skin });
   });
-
-  const selectColour = buildSwatches(must('colour-swatches'), (colour) => void update({ colour }));
   const selectSize = buildSegmented<WispSize>(
     must('size-options'),
     SIZE_OPTIONS,
@@ -672,25 +654,12 @@ async function boot(): Promise<void> {
 
   function render(): void {
     selectSkin(settings.skin);
-    syncColourEnabled(settings.skin);
-    selectColour(settings.colour);
     selectSize(settings.size);
     selectTheme(settings.theme);
     selectBubble(settings.bubble);
     selectPersonality(settings.personality);
-    colourLabel.textContent =
-      COLOURWAYS.find((colourway) => colourway.id === settings.colour)?.label ?? '';
     previewBubble.className = `bubble bubble--${settings.bubble} bubble--static`;
     previewText.textContent = SAMPLE_LINE;
-    // The preview and the three sample balloons are the pet, so they wear the
-    // chosen colourway too.
-    const palette = paletteFor(settings.colour);
-    for (const host of [preview, bubbleCards]) {
-      host.style.setProperty('--wisp', palette.body);
-      host.style.setProperty('--wisp-ember', palette.ember);
-      host.style.setProperty('--wisp-sclera', palette.sclera);
-      host.style.setProperty('--wisp-ink', palette.ink);
-    }
     renderStartup();
     titlesToggle.setAttribute('aria-checked', String(settings.windowTitles));
     filesToggle.setAttribute('aria-checked', String(settings.fileContents));
@@ -718,29 +687,6 @@ function must(id: string): HTMLElement {
   const element = document.getElementById(id);
   if (!element) throw new Error(`the settings window is missing #${id}`);
   return element;
-}
-
-function buildSwatches(host: HTMLElement, onPick: (colour: ColourId) => void): (id: ColourId) => void {
-  const buttons = COLOURWAYS.map((colourway) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'swatch';
-    button.dataset.value = colourway.id;
-    button.title = colourway.label;
-    button.setAttribute('aria-label', colourway.label);
-    button.style.setProperty('--swatch', colourway.palette.body);
-    button.addEventListener('click', () => onPick(colourway.id));
-    host.append(button);
-    return button;
-  });
-
-  return (selected: ColourId): void => {
-    buttons.forEach((button) => {
-      const on = button.dataset.value === selected;
-      button.classList.toggle('is-selected', on);
-      button.setAttribute('aria-pressed', String(on));
-    });
-  };
 }
 
 function buildSegmented<T extends string>(
@@ -790,7 +736,7 @@ function buildBubbleCards(
             <i class="bubble__dot bubble__dot--far" aria-hidden="true"></i>
           </span>
         </span>
-        <span class="bubble-card__pet">${skinMarkup('classic', '', true)}</span>
+        <span class="bubble-card__pet">${skinMarkup('glass', '', true)}</span>
       </span>
       <span class="bubble-card__label">${style.label}</span>
     `;

@@ -8,7 +8,7 @@
  */
 import type { FaceSpec } from './face';
 
-export type PackId = 'classic' | 'glass';
+export type PackId = 'glass';
 
 export interface Pack {
   readonly id: PackId;
@@ -18,24 +18,6 @@ export interface Pack {
   readonly body: 'svg' | 'image';
   readonly face: FaceSpec;
 }
-
-const CLASSIC_FACE: FaceSpec = {
-  eyes: [
-    {
-      cx: 80.1, cy: 102.5, rx: 15.2, ry: 18,
-      iris: { cx: 80.9, cy: 105, rx: 8.8, ry: 10.3 },
-      glint: { cx: 75.6, cy: 96.9, r: 3.9 },
-      smallGlint: { cx: 85.9, cy: 110.4, r: 1.6 },
-    },
-    {
-      cx: 119.9, cy: 102.5, rx: 15.2, ry: 18,
-      iris: { cx: 120.7, cy: 105, rx: 8.8, ry: 10.3 },
-      glint: { cx: 115.4, cy: 96.9, r: 3.9 },
-      smallGlint: { cx: 125.7, cy: 110.4, r: 1.6 },
-    },
-  ],
-  mouth: { x: 100, y: 133, scale: 1 },
-};
 
 // Fitted to the glass render: eye sockets sit at (177,310) and (340,312) in the
 // 512px art, mouth around (243,332), scaled into the 200-unit character box.
@@ -58,11 +40,10 @@ const GLASS_FACE: FaceSpec = {
 };
 
 export const PACKS: readonly Pack[] = [
-  { id: 'classic', label: 'Classic', description: 'The drawn Wisp, with a face for every mood.', body: 'svg', face: CLASSIC_FACE },
-  { id: 'glass', label: 'Glass', description: 'The painted glass look, with the same living face.', body: 'image', face: GLASS_FACE },
+  { id: 'glass', label: 'Glass', description: 'The painted glass Wisp, with a live face on top.', body: 'image', face: GLASS_FACE },
 ];
 
-export const DEFAULT_PACK: PackId = 'classic';
+export const DEFAULT_PACK: PackId = 'glass';
 
 export function isPackId(value: unknown): value is PackId {
   return typeof value === 'string' && PACKS.some((pack) => pack.id === value);
