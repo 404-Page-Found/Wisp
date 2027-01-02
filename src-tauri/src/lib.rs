@@ -630,7 +630,14 @@ fn ai_complete(
                 })).collect();
                 body["tools"] = serde_json::json!(list);
             }
-            let response = post_json(&url, &[("Authorization", &format!("Bearer {key}"))], &body)?;
+            // A local Custom endpoint may have no key at all.
+            let auth = format!("Bearer {key}");
+            let headers: Vec<(&str, &str)> = if key.trim().is_empty() {
+                Vec::new()
+            } else {
+                vec![("Authorization", auth.as_str())]
+            };
+            let response = post_json(&url, &headers, &body)?;
             let message = &response["choices"][0]["message"];
             let mut text = message["content"].as_str().unwrap_or("").to_string();
             if text.is_empty() {
