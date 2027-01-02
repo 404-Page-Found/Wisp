@@ -241,10 +241,17 @@ jobs:
       - name: Publish the GitHub release
         run: |
           set -euo pipefail
-          ls -l artifacts
+          # Only files at the top of artifacts: some build artifacts also carry
+          # unpacked folders (assets/, dist contents), which are not installers.
+          mapfile -t files < <(find artifacts -maxdepth 1 -type f | sort)
+          printf '%s\n' "${files[@]}"
+          if [[ ${#files[@]} -eq 0 ]]; then
+            echo "::error::No installers found to publish"
+            exit 1
+          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists; uploading any missing installers"
-            gh release upload "$TAG" artifacts/* --clobber
+            gh release upload "$TAG" "${files[@]}" --clobber
           else
-            gh release create "$TAG" --title "$TAG" --generate-notes artifacts/*
+            gh release create "$TAG" --title "$TAG" --generate-notes "${files[@]}"
           fi
