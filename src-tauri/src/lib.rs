@@ -574,19 +574,27 @@ mod platform {
     /// PowerShell is part of Windows, so this needs no dependency and adds no
     /// network code. The script is deliberately defensive, because every way it
     /// can fail has to come back as a sentence Page can read rather than as a
-    /// silent nothing: the Pictures folder is checked and made if it is missing
-    /// (a redirected OneDrive Pictures that was never created is the usual
-    /// culprit), the image format is stated rather than guessed from the
-    /// extension, and the file is checked for afterwards.
+    /// silent nothing: the folder Windows says is Pictures is created if it is
+    /// missing (a redirected OneDrive Pictures that was never created is the
+    /// usual culprit), and temp is only used when that folder cannot be made,
+    /// the image format is stated rather than guessed from the extension, and
+    /// the file is checked for afterwards.
     fn screenshot() -> Result<String, String> {
         let script = concat!(
             "$ErrorActionPreference = 'Stop'; ",
             "Add-Type -AssemblyName System.Windows.Forms; ",
             "Add-Type -AssemblyName System.Drawing; ",
-            "$dir = Join-Path $env:USERPROFILE 'Pictures'; ",
+            // Windows' own answer for where Pictures is, which is the OneDrive
+            // path when Pictures is redirected there.
+            "$dir = [Environment]::GetFolderPath('MyPictures'); ",
+            "if ([string]::IsNullOrWhiteSpace($dir)) { $dir = Join-Path $env:USERPROFILE 'Pictures' } ",
+            // A redirected folder that was never created is the usual reason it
+            // is not there: make it, and only fall back to temp when it cannot
+            // be made at all.
             "if (-not (Test-Path -LiteralPath $dir)) { ",
-            "  $dir = $env:TEMP ",
+            "  try { New-Item -ItemType Directory -Path $dir -Force | Out-Null } catch { } ",
             "} ",
+            "if (-not (Test-Path -LiteralPath $dir)) { $dir = $env:TEMP } ",
             "if (-not (Test-Path -LiteralPath $dir)) { throw 'no folder to save into' } ",
             "$file = Join-Path $dir ('wisp-' + (Get-Date -Format yyyyMMdd-HHmmss) + '.png'); ",
             "$bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; ",
