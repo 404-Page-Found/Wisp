@@ -562,8 +562,33 @@ async function boot(): Promise<void> {
    * system: the switches, the asking and the record are his, and a diagnostic
    * that skipped them would be testing something other than what he does.
    */
+  /**
+   * What each field needs depends on the provider: a hosted provider needs its
+   * key and has a base URL only for a proxy; Custom is the other way round, a
+   * base URL is the whole point and a key may not exist (a local server).
+   */
+  function aiNeeds(): { keyRequired: boolean; baseRequired: boolean } {
+    const custom = settings.aiProvider === 'custom';
+    return { keyRequired: !custom, baseRequired: custom };
+  }
+
+  function paintAiFields(): void {
+    const needs = aiNeeds();
+    aiKey.placeholder = needs.keyRequired ? 'API key' : 'API key (optional)';
+    aiBase.placeholder = needs.baseRequired ? 'Base URL (required)' : 'Base URL (optional)';
+  }
+
   /** One tiny round trip, to see the key and the model answer. */
   async function testAi(): Promise<void> {
+    const needs = aiNeeds();
+    if (needs.baseRequired && settings.aiBaseUrl.trim().length === 0) {
+      aiResult.textContent = 'A base URL is needed for Custom.';
+      return;
+    }
+    if (needs.keyRequired && settings.aiKey.trim().length === 0) {
+      aiResult.textContent = 'An API key is needed for this provider.';
+      return;
+    }
     aiResult.textContent = 'Asking the model\u2026';
     if (!isTauri()) return;
     try {
@@ -656,6 +681,7 @@ async function boot(): Promise<void> {
     aiModel.value = settings.aiModel;
     aiBase.value = settings.aiBaseUrl;
     aiKey.value = settings.aiKey;
+    paintAiFields();
     diagnostics.hidden = !settings.developerMode || !diagOpen;
   }
 

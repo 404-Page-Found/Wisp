@@ -137,8 +137,17 @@ async function boot(): Promise<void> {
       void speak('That one is switched off in my settings.', 'sleepy');
       return;
     }
-    if (settings.aiModel.trim().length === 0 || settings.aiKey.trim().length === 0) {
-      void speak('I need a model and a key in my settings first.', 'sleepy');
+    const custom = settings.aiProvider === 'custom';
+    const missing =
+      settings.aiModel.trim().length === 0 ||
+      (custom ? settings.aiBaseUrl.trim().length === 0 : settings.aiKey.trim().length === 0);
+    if (missing) {
+      void speak(
+        custom
+          ? 'I need a model and a base URL in my settings first.'
+          : 'I need a model and a key in my settings first.',
+        'sleepy',
+      );
       return;
     }
     if (taskRunning) {
