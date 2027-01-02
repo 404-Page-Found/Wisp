@@ -114,6 +114,14 @@ async function boot(): Promise<void> {
   let settings: Settings = await loadSettings();
   const theme = createTheme(settings.theme);
 
+  /**
+   * The pending "may I?" question. Declared before anything can ask one: the
+   * diagnostic listener is registered during startup, and a request that
+   * arrived before this line ran used to hit the temporal dead zone and come
+   * back as "Cannot access 'J' before initialization".
+   */
+  let consent: ((yes: boolean) => void) | null = null;
+
   const bubbleRoot = must('bubble');
   const bubbleText = must('bubble-text');
   const bubble = createBubble(bubbleRoot, bubbleText, settings.bubble);
@@ -441,8 +449,6 @@ async function boot(): Promise<void> {
    * Ask, and take a click on him as yes. Anything else - Esc, the timeout, a
    * second question - is a no, because consent that is assumed is not consent.
    */
-  let consent: ((yes: boolean) => void) | null = null;
-
   async function askFirst(what: string): Promise<boolean> {
     consent?.(false);
     const answer = new Promise<boolean>((resolve) => {
