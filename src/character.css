@@ -391,3 +391,39 @@ body.is-ready .wisp-holder { opacity: 1; }
 .wisp--glass .wisp__iris { fill: #47160f; }
 .wisp--glass .wisp__lid { stroke: #47160f; stroke-width: 5; }
 .wisp--glass .wisp__drowsy-lid { stroke: #47160f; stroke-width: 6; }
+
+/* ---- The glass pack: painted body, live face and live effects ------------ */
+
+.wisp--glass {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+}
+
+.wisp__body-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.wisp__face-layer,
+.wisp__effects-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.wisp--glass .wisp__sclera { fill: #fff4e6; }
+.wisp--glass .wisp__iris { fill: #47160f; }
+.wisp--glass .wisp__lid { stroke: #47160f; stroke-width: 5; }
+.wisp--glass .wisp__drowsy-lid { stroke: #47160f; stroke-width: 6; }
