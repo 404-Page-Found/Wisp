@@ -745,6 +745,33 @@ fn input_scroll(x: i32, y: i32, delta: i32) -> Result<(), String> {
     platform::input_scroll(x, y, delta)
 }
 
+/// Open the request popover just above him, centred on his window.
+#[tauri::command]
+fn show_ask(app: tauri::AppHandle) -> Result<(), String> {
+    let ask = app
+        .get_webview_window("ask")
+        .ok_or_else(|| "the request bubble is missing".to_string())?;
+    if let Some(main) = app.get_webview_window("main") {
+        if let (Ok(position), Ok(size), Ok(ask_size)) =
+            (main.outer_position(), main.outer_size(), ask.outer_size())
+        {
+            let x = position.x + (size.width as i32 - ask_size.width as i32) / 2;
+            let y = position.y - ask_size.height as i32 + 4;
+            let _ = ask.set_position(tauri::PhysicalPosition::new(x, y));
+        }
+    }
+    ask.show().map_err(|error| error.to_string())?;
+    ask.set_focus().map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn hide_ask(app: tauri::AppHandle) {
+    if let Some(ask) = app.get_webview_window("ask") {
+        let _ = ask.hide();
+    }
+}
+
 #[tauri::command]
 fn quit_app(app: tauri::AppHandle) {
     app.exit(0);
@@ -1702,6 +1729,8 @@ pub fn run() {
             input_type,
             input_key,
             input_scroll,
+            show_ask,
+            hide_ask,
             quit_app
         ])
         .run(tauri::generate_context!())

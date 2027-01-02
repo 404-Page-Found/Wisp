@@ -4,7 +4,8 @@
   "description": "Capability for the pet window and the settings window",
   "windows": [
     "main",
-    "settings"
+    "settings",
+    "ask"
   ],
   "permissions": [
     "core:default",

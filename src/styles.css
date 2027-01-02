@@ -203,25 +203,3 @@ body.has-bubble .wisp-shift { transform: translateY(9px); }
   }
 }
 
-/* ---- The request input, inside his bubble ----------------------------- */
-
-.bubble__input {
-  display: block;
-  width: 100%;
-  margin-top: 4px;
-  padding: 3px 6px;
-  border: 1px solid var(--bubble-edge);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--bubble-ink);
-  font: inherit;
-  font-size: 1em;
-  outline: none;
-  pointer-events: auto;
-  user-select: text;
-  -webkit-user-select: text;
-}
-
-.bubble__input:focus { border-color: var(--wisp, #e8443c); }
-
-.bubble.has-input { pointer-events: auto; }
