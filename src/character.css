@@ -360,9 +360,9 @@ body.is-ready .wisp-holder { opacity: 1; }
 
 .wisp--glass {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  /* Headroom all round: the painted crest is taller than the drawn body, so the
+     sprite is inset enough that bob, lean and the 1.08 cheer never clip it. */
+  inset: 6% 4%;
   user-select: none;
 }
 
@@ -396,9 +396,9 @@ body.is-ready .wisp-holder { opacity: 1; }
 
 .wisp--glass {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  /* Headroom all round: the painted crest is taller than the drawn body, so the
+     sprite is inset enough that bob, lean and the 1.08 cheer never clip it. */
+  inset: 6% 4%;
   user-select: none;
 }
 
