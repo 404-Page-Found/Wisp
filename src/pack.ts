@@ -54,7 +54,7 @@ const GLASS_FACE: FaceSpec = {
       smallGlint: { cx: 133.2, cy: 131.6, r: 1.6 },
     },
   ],
-  mouth: { x: 95, y: 130, scale: 1 },
+  mouth: { x: 101, y: 131, scale: 1.05 },
 };
 
 export const PACKS: readonly Pack[] = [

@@ -387,10 +387,15 @@ body.is-ready .wisp-holder { opacity: 1; }
 }
 
 
-.wisp--glass .wisp__sclera { fill: #fff4e6; }
-.wisp--glass .wisp__iris { fill: #47160f; }
-.wisp--glass .wisp__lid { stroke: #47160f; stroke-width: 5; }
-.wisp--glass .wisp__drowsy-lid { stroke: #47160f; stroke-width: 6; }
+.wisp--glass .wisp__sclera { fill: var(--wisp-sclera); }
+.wisp--glass .wisp__iris { fill: var(--wisp-ink); }
+.wisp--glass .wisp__lid { stroke: var(--wisp-ink); stroke-width: 5; }
+.wisp--glass .wisp__drowsy-lid { stroke: var(--wisp-ink); stroke-width: 6; }
+.wisp--glass .wisp__smile,
+.wisp--glass .wisp__grin,
+.wisp--glass .wisp__flat { stroke: var(--wisp-ink); }
+.wisp--glass .wisp__round { fill: var(--wisp-ink); }
+.wisp--glass .wisp__glint { fill: #ffffff; }
 
 /* ---- The glass pack: painted body, live face and live effects ------------ */
 
@@ -423,18 +428,32 @@ body.is-ready .wisp-holder { opacity: 1; }
   pointer-events: none;
 }
 
-.wisp--glass .wisp__sclera { fill: #fff4e6; }
-.wisp--glass .wisp__iris { fill: #47160f; }
-.wisp--glass .wisp__lid { stroke: #47160f; stroke-width: 5; }
-.wisp--glass .wisp__drowsy-lid { stroke: #47160f; stroke-width: 6; }
+.wisp--glass .wisp__sclera { fill: var(--wisp-sclera); }
+.wisp--glass .wisp__iris { fill: var(--wisp-ink); }
+.wisp--glass .wisp__lid { stroke: var(--wisp-ink); stroke-width: 5; }
+.wisp--glass .wisp__drowsy-lid { stroke: var(--wisp-ink); stroke-width: 6; }
+.wisp--glass .wisp__smile,
+.wisp--glass .wisp__grin,
+.wisp--glass .wisp__flat { stroke: var(--wisp-ink); }
+.wisp--glass .wisp__round { fill: var(--wisp-ink); }
+.wisp--glass .wisp__glint { fill: #ffffff; }
 
 /* Mood light on the painted body: glow on excitement and while driving. */
 .wisp-holder.is-excited .wisp__body-art {
-  filter: drop-shadow(0 0 10px rgba(255, 140, 90, 0.55));
+  filter: drop-shadow(0 0 10px var(--wisp-glow, rgba(255, 140, 90, 0.55)));
 }
 .wisp-holder.is-driving .wisp__body-art {
-  filter: drop-shadow(0 0 8px rgba(255, 140, 90, 0.5)) brightness(1.04);
+  filter: drop-shadow(0 0 8px var(--wisp-glow, rgba(255, 140, 90, 0.5))) brightness(1.04);
 }
 .wisp-holder.is-drowsy .wisp__body-art {
   filter: saturate(0.88) brightness(0.9);
+}
+
+@media (prefers-color-scheme: dark) {
+  .wisp-holder.is-excited .wisp__body-art {
+    filter: drop-shadow(0 0 12px rgba(255, 140, 90, 0.4)) brightness(0.96);
+  }
+  .wisp-holder.is-driving .wisp__body-art {
+    filter: drop-shadow(0 0 10px rgba(255, 140, 90, 0.38)) brightness(1);
+  }
 }
