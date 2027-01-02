@@ -399,13 +399,16 @@ body { overflow: hidden; }
 }
 
 .preview__pet {
+  position: relative;
+  z-index: 1;
   width: 104px;
   height: 104px;
 }
 
 .preview .bubble--static {
   position: absolute;
-  top: 14px;
+  z-index: 2;
+  top: 10px;
   left: 50%;
   transform: translateX(-50%);
   max-width: calc(100% - 20px);
@@ -740,3 +743,7 @@ body { overflow: hidden; }
 }
 
 .diag__result .button { flex: none; }
+
+/* The painted Glass skin keeps its own colours, so the colourway is off. */
+.field.is-disabled .swatches { opacity: 0.4; }
+.field.is-disabled .field__title { opacity: 0.5; }

@@ -360,9 +360,9 @@ body.is-ready .wisp-holder { opacity: 1; }
 
 .wisp--glass {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  /* Headroom all round: the painted crest is taller than the drawn body, so the
+     sprite is inset enough that bob, lean and the 1.08 cheer never clip it. */
+  inset: 16%;
   user-select: none;
 }
 
@@ -391,14 +391,20 @@ body.is-ready .wisp-holder { opacity: 1; }
 .wisp--glass .wisp__iris { fill: #47160f; }
 .wisp--glass .wisp__lid { stroke: #47160f; stroke-width: 5; }
 .wisp--glass .wisp__drowsy-lid { stroke: #47160f; stroke-width: 6; }
+.wisp--glass .wisp__smile,
+.wisp--glass .wisp__grin,
+.wisp--glass .wisp__flat { stroke: #47160f; }
+.wisp--glass .wisp__round { fill: #47160f; }
+.wisp--glass .wisp__glint { fill: #ffffff; }
+.wisp--glass .ember { fill: #ffb38a; }
 
 /* ---- The glass pack: painted body, live face and live effects ------------ */
 
 .wisp--glass {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  /* Headroom all round: the painted crest is taller than the drawn body, so the
+     sprite is inset enough that bob, lean and the 1.08 cheer never clip it. */
+  inset: 16%;
   user-select: none;
 }
 
@@ -427,6 +433,12 @@ body.is-ready .wisp-holder { opacity: 1; }
 .wisp--glass .wisp__iris { fill: #47160f; }
 .wisp--glass .wisp__lid { stroke: #47160f; stroke-width: 5; }
 .wisp--glass .wisp__drowsy-lid { stroke: #47160f; stroke-width: 6; }
+.wisp--glass .wisp__smile,
+.wisp--glass .wisp__grin,
+.wisp--glass .wisp__flat { stroke: #47160f; }
+.wisp--glass .wisp__round { fill: #47160f; }
+.wisp--glass .wisp__glint { fill: #ffffff; }
+.wisp--glass .ember { fill: #ffb38a; }
 
 /* Mood light on the painted body: glow on excitement and while driving. */
 .wisp-holder.is-excited .wisp__body-art {

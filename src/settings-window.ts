@@ -131,8 +131,21 @@ async function boot(): Promise<void> {
   let tasks: TaskStore = await loadTasks();
 
   previewPet.innerHTML = skinMarkup(settings.skin, '', true);
+  const colourField = must('colour-swatches').closest<HTMLElement>('.field');
+  const syncColourEnabled = (skin: SkinId): void => {
+    const enabled = skin === 'classic';
+    if (colourField) {
+      colourField.classList.toggle('is-disabled', !enabled);
+      colourField.setAttribute('aria-disabled', String(!enabled));
+      colourField.title = enabled ? '' : 'The painted Glass skin keeps its own colours.';
+    }
+    for (const button of Array.from(must('colour-swatches').querySelectorAll<HTMLButtonElement>('button'))) {
+      button.disabled = !enabled;
+    }
+  };
   const selectSkin = buildSegmented<SkinId>(must('skin-options'), SKIN_OPTIONS, (skin) => {
     previewPet.innerHTML = skinMarkup(skin, '', true);
+    syncColourEnabled(skin);
     void update({ skin });
   });
 
@@ -659,6 +672,7 @@ async function boot(): Promise<void> {
 
   function render(): void {
     selectSkin(settings.skin);
+    syncColourEnabled(settings.skin);
     selectColour(settings.colour);
     selectSize(settings.size);
     selectTheme(settings.theme);
