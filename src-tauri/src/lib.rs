@@ -36,6 +36,11 @@ pub struct Settings {
     allow_actions: Option<bool>,
     /// Shows the diagnostics panel. Off unless Page turns it on.
     developer_mode: Option<bool>,
+    /// Bring-your-own-key model for the words and for doing what Page asks.
+    ai_provider: Option<String>,
+    ai_base_url: Option<String>,
+    ai_model: Option<String>,
+    ai_key: Option<String>,
     /// Read leniently: a position that is not two integers is dropped, rather
     /// than taking the whole settings file (colour, personality, size) with it.
     #[serde(default, deserialize_with = "lenient_position")]
@@ -475,6 +480,67 @@ fn load_actions(app: tauri::AppHandle) -> Result<Vec<ActionRecord>, String> {
 #[tauri::command]
 fn perform_action(action: String, target: Option<String>) -> Result<String, String> {
     platform::perform(&action, target.as_deref())
+}
+
+/// One model call, bring your own key.
+///
+/// The request shape is the one each provider publishes: OpenAI-compatible chat
+/// completions (OpenAI, OpenRouter, most local servers), Anthropic's messages
+/// API, and Google's generateContent. Images ride along as base64 data URLs for
+/// the providers that take them that way. The answer is the assistant's text
+/// and any tool calls it asked for, as JSON, untouched.
+#[tauri::command]
+fn ai_complete(
+    provider: String,
+    base_url: Option<String>,
+    model: String,
+    key: String,
+    messages: serde_json::Value,
+    tools: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    let provider = provider.to_lowercase();
+    let (url, body, headers): (String, serde_json::Value, Vec<(String, String)>) = match provider.as_str() {
+        "anthropic" => {
+            let base = base_url.filter(|u| !u.trim().is_empty()).unwrap_or_else(|| "https://api.anthropic.com".to_string());
+            let url = format!("{}/v1/messages", base.trim_end_matches('/'));
+            let body = serde_json::json!({
+                "model": model,
+                "max_tokens": 1024,
+                "messages": messages,
+                "tools": tools.unwrap_or(serde_json::Value::Null),
+            });
+            (url, body, vec![("x-api-key".to_string(), key), ("anthropic-version".to_string(), "2023-06-01".to_string())])
+        }
+        "google" | "gemini" => {
+            let base = base_url.filter(|u| !u.trim().is_empty()).unwrap_or_else(|| "https://generativelanguage.googleapis.com".to_string());
+            let url = format!("{}/v1beta/models/{}:generateContent?key={}", base.trim_end_matches('/'), model, key);
+            let body = serde_json::json!({ "contents": messages });
+            (url, body, Vec::new())
+        }
+        _ => {
+            let base = base_url.filter(|u| !u.trim().is_empty()).unwrap_or_else(|| "https://api.openai.com/v1".to_string());
+            let url = format!("{}/chat/completions", base.trim_end_matches('/'));
+            let mut body = serde_json::json!({ "model": model, "messages": messages });
+            if let Some(tools) = tools {
+                body["tools"] = tools;
+            }
+            (url, body, vec![("Authorization".to_string(), format!("Bearer {key}"))])
+        }
+    };
+
+    let mut request = ureq::post(&url).set("Content-Type", "application/json");
+    for (name, value) in &headers {
+        request = request.set(name, value);
+    }
+    let response = request.send_json(body).map_err(|error| match error {
+        ureq::Error::Status(code, response) => {
+            let text = response.into_string().unwrap_or_default();
+            let short: String = text.chars().take(300).collect();
+            if short.is_empty() { format!("the model refused with HTTP {code}") } else { format!("HTTP {code}: {short}") }
+        }
+        ureq::Error::Transport(error) => format!("could not reach the model: {error}"),
+    })?;
+    response.into_json::<serde_json::Value>().map_err(|error| format!("the model's answer was not JSON: {error}"))
 }
 
 #[tauri::command]
@@ -1082,6 +1148,7 @@ pub fn run() {
             record_action,
             load_actions,
             perform_action,
+            ai_complete,
             quit_app
         ])
         .run(tauri::generate_context!())
