@@ -109,6 +109,12 @@ async function boot(): Promise<void> {
   const watchAdd = must('watch-add') as HTMLButtonElement;
   const actionsToggle = must('actions-toggle');
   const devToggle = must('dev-toggle');
+  const aiProvider = must('ai-provider') as HTMLSelectElement;
+  const aiModel = must('ai-model') as HTMLInputElement;
+  const aiBase = must('ai-base') as HTMLInputElement;
+  const aiKey = must('ai-key') as HTMLInputElement;
+  const aiTest = must('ai-test') as HTMLButtonElement;
+  const aiResult = must('ai-result');
   const actionFamilies = must('action-families');
   const diagnostics = must('diagnostics');
   const diagnosticButtons = must('diagnostic-buttons');
@@ -192,6 +198,11 @@ async function boot(): Promise<void> {
 
   actionsToggle.addEventListener('click', () => void update({ allowActions: !settings.allowActions }));
   devToggle.addEventListener('click', () => void update({ developerMode: !settings.developerMode }));
+  aiProvider.addEventListener('change', () => void update({ aiProvider: aiProvider.value }));
+  aiModel.addEventListener('change', () => void update({ aiModel: aiModel.value.trim() }));
+  aiBase.addEventListener('change', () => void update({ aiBaseUrl: aiBase.value.trim() }));
+  aiKey.addEventListener('change', () => void update({ aiKey: aiKey.value.trim() }));
+  aiTest.addEventListener('click', () => void testAi());
   // The diagnostic only exists with Developer mode on. The shortcut folds it
   // away and back while that is on, and does nothing when it is off.
   let diagOpen = true;
@@ -551,6 +562,26 @@ async function boot(): Promise<void> {
    * system: the switches, the asking and the record are his, and a diagnostic
    * that skipped them would be testing something other than what he does.
    */
+  /** One tiny round trip, to see the key and the model answer. */
+  async function testAi(): Promise<void> {
+    aiResult.textContent = 'Asking the model\u2026';
+    if (!isTauri()) return;
+    try {
+      await invoke('ai_complete', {
+        provider: settings.aiProvider || 'openai',
+        baseUrl: settings.aiBaseUrl || null,
+        model: settings.aiModel,
+        key: settings.aiKey,
+        messages: [{ role: 'user', content: 'Reply with the single word: ready' }],
+        tools: null,
+      });
+      aiResult.textContent = 'The model answered.';
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      aiResult.textContent = `That did not work. ${reason}`;
+    }
+  }
+
   /** Copy the last diagnostic line, so a bug report can carry it. */
   async function copyDiagnostic(): Promise<void> {
     const text = diagResult.textContent ?? '';
@@ -621,6 +652,10 @@ async function boot(): Promise<void> {
     filesToggle.setAttribute('aria-checked', String(settings.fileContents));
     actionsToggle.setAttribute('aria-checked', String(settings.allowActions));
     devToggle.setAttribute('aria-checked', String(settings.developerMode));
+    aiProvider.value = settings.aiProvider || 'openai';
+    aiModel.value = settings.aiModel;
+    aiBase.value = settings.aiBaseUrl;
+    aiKey.value = settings.aiKey;
     diagnostics.hidden = !settings.developerMode || !diagOpen;
   }
 
