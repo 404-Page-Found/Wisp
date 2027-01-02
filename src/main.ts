@@ -8,7 +8,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ACTION_ITEMS, mayDo, performAction, recordAction } from './actions';
 import { runAgentTask } from './agent';
 import { createBubble } from './bubble';
-import { characterSvg } from './character';
+import { skinMarkup } from './skin';
 import { cancelEdgeWalk, walkAcross, walkAlongEdge } from './edges';
 import { watchActiveApp } from './focus';
 import {
@@ -110,9 +110,8 @@ async function boot(): Promise<void> {
   const holder = document.getElementById('wisp-holder');
   // The drawing is injected rather than written into the page, so the pet, the
   // picker and the settings preview are one character rather than three copies.
-  holder?.insertAdjacentHTML('beforeend', characterSvg());
-
   let settings: Settings = await loadSettings();
+  holder?.insertAdjacentHTML('beforeend', skinMarkup(settings.skin));
   const theme = createTheme(settings.theme);
 
   /**
@@ -801,6 +800,11 @@ async function boot(): Promise<void> {
     settings = next;
     theme.set(next.theme);
     bubble.setStyle(next.bubble);
+    if (next.skin !== previous.skin) {
+      // The skin is the drawing itself, so the window starts again to build the new one.
+      window.location.reload();
+      return;
+    }
     if (next.personality !== previous.personality) wisp.setPersonality(next.personality);
     if (next.colour !== previous.colour) wisp.setColour(next.colour);
     if (next.size !== previous.size) {
