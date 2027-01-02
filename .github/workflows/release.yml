@@ -181,7 +181,10 @@ jobs:
           if [ -f "${appimage[0]}" ]; then cp "${appimage[0]}" dist/wisp-linux-x64.AppImage; else echo "no AppImage was produced"; fi
           # Portable: the built binary. It still needs the system webkit2gtk-4.1
           # runtime, which every desktop install of this distro family has.
-          bin=$(ls src-tauri/target/release/wisp src-tauri/target/release/Wisp 2>/dev/null | head -1)
+          bin=""
+          for candidate in src-tauri/target/release/wisp src-tauri/target/release/Wisp; do
+            if [ -f "$candidate" ]; then bin="$candidate"; break; fi
+          done
           test -n "$bin"
           cp "$bin" portable/wisp
           chmod +x portable/wisp
